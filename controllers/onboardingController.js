@@ -11,6 +11,11 @@ const RD_STATION_CONFIG = {
 const chatwoot_url = process.env.CHATWOOT_URL;
 const api_access_token = process.env.API_ACCESS_TOKEN;
 
+const chatwootHeaders = {
+    'Content-Type': 'application/json',
+    'api_access_token': api_access_token,
+};
+
 /**
  * Configuración de etapas del flujo de onboarding
  * 🔧 EDITA AQUÍ los mensajes informativos para el operador de cada etapa
@@ -35,7 +40,16 @@ const ETAPAS_CONFIG = {
         type: 'chatwoot',
         name: 'Campaña Onboarding Chatwoot 2',
         message: '📋 Onboarding - Cliente en la etapa D+7\n\n' +
-                 '🎯 Objetivo: Seguimiento después de una semana de uso. Consultar sobre la experiencia, recomendar recetas y funcionalidades de la app.'
+                 '🎯 Objetivo: Seguimiento después de una semana de uso. Consultar sobre la experiencia, recomendar recetas y funcionalidades de la app.',
+        // Conversación adicional que se abre SOLO en D+7 (la principal no cambia)
+        secondaryConversation: {
+            inboxId: 76,        // iChef Center Wpp
+            assigneeId: 30,     // Dayana Da Silva
+            teamId: 2,          // ventas
+            message: 'Cierre comercial / Compartir Experiencia iChef',
+            private: true,
+            reuseMode: 'reopen'
+        }
     },
     '15': {
         day: 15,
@@ -83,6 +97,113 @@ const isValidEtapa = (etapa) => {
  */
 const getEtapaConfig = (etapa) => {
     return ETAPAS_CONFIG[etapa] || null;
+};
+
+/**
+ * Agrega una nota privada a una conversación existente y la marca como no leída.
+ */
+const addPrivateNote = async (conversationId, config) => {
+    await axios.post(
+        `${chatwoot_url}/api/v1/accounts/2/conversations/${conversationId}/messages`,
+        {
+            content: config.message,
+            message_type: 'outgoing',
+            private: config.private !== false
+        },
+        { headers: chatwootHeaders }
+    );
+
+    try {
+        await axios.post(
+            `${chatwoot_url}/api/v1/accounts/2/conversations/${conversationId}/unread`,
+            {},
+            { headers: chatwootHeaders }
+        );
+    } catch (error) {
+        console.warn(`⚠️ No se pudo marcar como no leída la conversación ${conversationId}:`, error.message);
+    }
+};
+
+/**
+ * Asegura que la conversación quede asignada al agente/equipo configurados.
+ */
+const ensureAssignment = async (conversation, config) => {
+    const currentAssigneeId = conversation.meta?.assignee?.id;
+    const currentTeamId = conversation.meta?.team?.id;
+
+    if (currentAssigneeId === config.assigneeId && currentTeamId === config.teamId) {
+        return;
+    }
+
+    await axios.post(
+        `${chatwoot_url}/api/v1/accounts/2/conversations/${conversation.id}/assignments`,
+        {
+            assignee_id: config.assigneeId,
+            team_id: config.teamId
+        },
+        { headers: chatwootHeaders }
+    );
+};
+
+/**
+ * Resuelve la conversación secundaria de una etapa (hoy solo D+7).
+ * Política `reopen`: reutiliza la abierta más reciente; si no hay, reabre la
+ * cerrada más reciente; si nunca existió en el inbox, crea una nueva.
+ */
+const resolveSecondaryConversation = async (contactId, config) => {
+    const mode = config.reuseMode || 'reopen';
+
+    if (mode !== 'new') {
+        const conversationsResp = await axios.get(
+            `${chatwoot_url}/api/v1/accounts/2/contacts/${contactId}/conversations`,
+            { headers: chatwootHeaders }
+        );
+
+        const conversations = conversationsResp.data?.payload || [];
+        const inboxConversations = conversations
+            .filter(c => Number(c.inbox_id) === Number(config.inboxId))
+            .sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0));
+
+        // 1. Reutilizar la conversación abierta más reciente del canal
+        const openConversation = inboxConversations.find(c => c.status === 'open');
+        if (openConversation) {
+            await addPrivateNote(openConversation.id, config);
+            await ensureAssignment(openConversation, config);
+            return { conversationId: openConversation.id, action: 'reused' };
+        }
+
+        // 2. Reabrir la conversación más reciente del canal (aunque esté cerrada)
+        if (mode === 'reopen' && inboxConversations.length > 0) {
+            const toReopen = inboxConversations[0];
+            await axios.post(
+                `${chatwoot_url}/api/v1/accounts/2/conversations/${toReopen.id}/toggle_status`,
+                { status: 'open' },
+                { headers: chatwootHeaders }
+            );
+            await addPrivateNote(toReopen.id, config);
+            await ensureAssignment(toReopen, config);
+            return { conversationId: toReopen.id, action: 'reopened' };
+        }
+    }
+
+    // 3. No existía ninguna conversación en el canal → crear una nueva
+    const createResp = await axios.post(
+        `${chatwoot_url}/api/v1/accounts/2/conversations`,
+        {
+            inbox_id: config.inboxId,
+            contact_id: contactId,
+            status: 'open',
+            assignee_id: config.assigneeId,
+            team_id: config.teamId,
+            message: {
+                content: config.message,
+                private: config.private !== false
+            }
+        },
+        { headers: chatwootHeaders }
+    );
+
+    return { conversationId: createResp.data.id, action: 'created' };
 };
 
 const processLead = async (lead, etapa) => {
@@ -224,6 +345,23 @@ const processLead = async (lead, etapa) => {
 
     console.log(`✅ Conversación creada exitosamente | Conversación ID: ${createResp.data.id} | Lead: ${lead.name} | Etapa: D+${etapaConfig.day}`);
 
+    let secondaryResult = null;
+    let secondaryError = null;
+
+    if (etapa === '7' && etapaConfig.secondaryConversation) {
+        console.log(`💬 Abriendo conversación secundaria D+7 | Contacto ID: ${target.id} | Inbox: ${etapaConfig.secondaryConversation.inboxId}`);
+        try {
+            secondaryResult = await resolveSecondaryConversation(target.id, etapaConfig.secondaryConversation);
+            console.log(`✅ Conversación secundaria D+7 (${secondaryResult.action}) | ID: ${secondaryResult.conversationId} | Lead: ${lead.name}`);
+        } catch (error) {
+            secondaryError = error.message;
+            console.error(`❌ Error al abrir conversación secundaria D+7 | Contacto ID: ${target.id}:`, error.message);
+            if (error.response?.data) {
+                console.error('📋 Detalles del error:', JSON.stringify(error.response.data, null, 2));
+            }
+        }
+    }
+
     return {
         success: true,
         leadId: lead.id,
@@ -233,6 +371,9 @@ const processLead = async (lead, etapa) => {
         wasCreated: filterResp.data.meta.count === 0,
         etapa: `D+${etapaConfig.day}`,
         etapaName: etapaConfig.name,
+        secondaryConversationId: secondaryResult?.conversationId || null,
+        secondaryConversationAction: secondaryResult?.action || null,
+        secondaryError,
         message: 'Conversación creada exitosamente'
     };
 };
@@ -284,6 +425,10 @@ const onboarding = async (req, res) => {
         const errors = [];
         let contactsCreated = 0;
         let contactsFound = 0;
+        let secondaryCreated = 0;
+        let secondaryReused = 0;
+        let secondaryReopened = 0;
+        let secondaryFailed = 0;
 
         for (const lead of leads) {
             try {
@@ -296,6 +441,18 @@ const onboarding = async (req, res) => {
                         contactsCreated++;
                     } else {
                         contactsFound++;
+                    }
+
+                    if (etapaConfig.secondaryConversation) {
+                        if (result.secondaryError) {
+                            secondaryFailed++;
+                        } else if (result.secondaryConversationAction === 'created') {
+                            secondaryCreated++;
+                        } else if (result.secondaryConversationAction === 'reused') {
+                            secondaryReused++;
+                        } else if (result.secondaryConversationAction === 'reopened') {
+                            secondaryReopened++;
+                        }
                     }
                 } else {
                     errors.push(result);
@@ -328,6 +485,9 @@ const onboarding = async (req, res) => {
         console.log(`❌ Fallidos: ${failureCount}`);
         console.log(`🆕 Contactos creados: ${contactsCreated}`);
         console.log(`🔍 Contactos encontrados: ${contactsFound}`);
+        if (etapaConfig.secondaryConversation) {
+            console.log(`💬 Conversaciones secundarias D+7 | Creadas: ${secondaryCreated} | Reutilizadas: ${secondaryReused} | Reabiertas: ${secondaryReopened} | Fallidas: ${secondaryFailed}`);
+        }
         console.log(`${'='.repeat(80)}\n`);
 
         return res.status(200).json({
@@ -340,7 +500,15 @@ const onboarding = async (req, res) => {
             failures: failureCount,
             stats: {
                 contactsCreated: contactsCreated,
-                contactsFound: contactsFound
+                contactsFound: contactsFound,
+                ...(etapaConfig.secondaryConversation && {
+                    secondaryConversations: {
+                        created: secondaryCreated,
+                        reused: secondaryReused,
+                        reopened: secondaryReopened,
+                        failed: secondaryFailed
+                    }
+                })
             },
             results: [...results, ...errors]
         });

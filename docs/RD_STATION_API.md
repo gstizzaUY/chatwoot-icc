@@ -436,11 +436,18 @@ Base: `POST /api/rd-station`
 | `GET` | `/api/rd-station/status` | - | Estado del sistema: credenciales, circuit breaker, health. Responde 200 si healthy, 503 si unhealthy. |
 | `POST` | `/api/rd-station/reload-credentials` | - | Recarga credenciales desde variables de entorno. |
 | `POST` | `/api/rd-station/onboarding/hsm/starter-pack` | `onboardingHsmStarterPack` | Envia WhatsApp HSM para onboarding starter pack. |
-| `POST` | `/api/rd-station/onboarding/:etapa` | `onboarding` | Maneja etapas del onboarding (V1). |
+| `POST` | `/api/rd-station/onboarding/:etapa` | `onboarding` | Maneja etapas del onboarding (V1). En D+7 (`/7`) abre ademas una conversacion secundaria en el inbox 76 asignada a Dayana (30) / team ventas. |
 | `POST` | `/api/rd-station/onboarding-provisorio/:etapa` | `onboarding` | Version provisoria del onboarding. |
 | `POST` | `/api/rd-station/hsm/webinar-vitel-tone` | `hsmWebinar` | Envia WhatsApp HSM para webinar Vitel Tone. |
 | `POST` | `/api/rd-station/hsm/evolution/saludo-fin-ano-2025` | `saludoFinAno2025` | Envia WhatsApp HSM para saludo fin de ano 2025. |
 | `POST` | `/api/rd-station/nh2025101735` | `actualizacionFirmwareNh2025101735` | Notifica actualizacion de firmware via Chatwoot/WhatsApp. |
+
+**Onboarding D+7 (doble conversacion):** ademas de la conversacion principal (inbox 14 o
+`lead.inbox_id`, Neiff Cardozo / team 4), se abre una conversacion secundaria en el inbox
+**76 (iChef Center Wpp)** asignada a **Dayana Da Silva (30) / team 2 (ventas)**, con nota privada
+`Cierre comercial / Compartir Experiencia iChef`. Politica `reopen`: reutiliza la abierta, reabre la
+cerrada mas reciente o crea si nunca existio. La respuesta incluye `secondaryConversationId`,
+`secondaryConversationAction` (`created|reused|reopened`) y `stats.secondaryConversations`.
 
 ### V1 — `/api/rd-to-inconcert/*`
 
