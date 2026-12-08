@@ -78,7 +78,32 @@ const ETAPAS_CONFIG = {
         name: 'Campaña Onboarding Chatwoot 4 + Referidos',
         message: '📋 Onboarding - Cliente en la etapa D+90\n\n' +
                  '🎯 Objetivo: Seguimiento trimestral. Cliente consolidado. Presentar programa de referidos y solicitar testimonial si está satisfecho.'
+    },
+    // Etapa especial: abre ÚNICAMENTE la conversación de iChef Center para Dayana.
+    // No crea la conversación principal (Manual Wpp / Experiencias).
+    'cierre-comercial': {
+        day: null,
+        type: 'chatwoot',
+        name: 'Cierre Comercial (solo iChef Center)',
+        primaryDisabled: true,
+        secondaryConversation: {
+            inboxId: 76,        // iChef Center Wpp
+            assigneeId: 30,     // Dayana Da Silva
+            teamId: 2,          // ventas
+            message: 'Cierre comercial / Compartir Experiencia iChef',
+            private: true,
+            reuseMode: 'new'    // crea siempre una conversación nueva
+        }
     }
+};
+
+/**
+ * Etiqueta legible de una etapa ("D+7", o el nombre si no tiene día).
+ */
+const etapaTag = (etapaConfig) => {
+    return etapaConfig.day === null || etapaConfig.day === undefined
+        ? etapaConfig.name
+        : `D+${etapaConfig.day}`;
 };
 
 /**
@@ -209,7 +234,7 @@ const resolveSecondaryConversation = async (contactId, config) => {
 const processLead = async (lead, etapa) => {
     const etapaConfig = getEtapaConfig(etapa);
     
-    console.log(`📋 Procesando lead | ID: ${lead.id} | Nombre: ${lead.name} | Etapa: D+${etapaConfig.day} (${etapaConfig.name})`);
+    console.log(`📋 Procesando lead | ID: ${lead.id} | Nombre: ${lead.name} | Etapa: ${etapaTag(etapaConfig)} (${etapaConfig.name})`);
     
     const contactData = {
         id: lead.id || null,
@@ -219,7 +244,6 @@ const processLead = async (lead, etapa) => {
         inbox_id: lead.inbox_id || "14",
         system_message: etapaConfig.message // Mensaje personalizado según la etapa
     };
-
     console.log(`🔍 Buscando contacto | ID: ${contactData.id} | Email: ${contactData.email} | Phone: ${contactData.phone}`);
 
     const buildPayloadItem = (key, value) => {
@@ -313,68 +337,89 @@ const processLead = async (lead, etapa) => {
                 success: false,
                 leadId: lead.id,
                 leadName: lead.name,
-                etapa: `D+${etapaConfig.day}`,
+                etapa: etapaTag(etapaConfig),
                 etapaName: etapaConfig.name,
                 message: `Error al crear contacto: ${createError.message}`
             };
         }
     }
 
-    console.log(`💬 Creando conversación | Contacto ID: ${target.id} | Inbox: ${contactData.inbox_id} | Etapa: ${etapaConfig.name}`);
+    let primaryConversationId = null;
 
-    // Crear la conversación con el contacto (encontrado o creado)
-    const conversationData = {
-        inbox_id: contactData.inbox_id,
-        source_id: target.custom_attributes?.id || null,
-        contact_id: target.id,
-        status: 'open',
-        assignee_id: '19',
-        team_id: 4,
-        message: {
-            content: contactData.system_message,
-            private: true,
-        }
-    };
+    if (!etapaConfig.primaryDisabled) {
+        console.log(`💬 Creando conversación | Contacto ID: ${target.id} | Inbox: ${contactData.inbox_id} | Etapa: ${etapaConfig.name}`);
 
-    const createResp = await axios.post(`${chatwoot_url}/api/v1/accounts/2/conversations`, conversationData, {
-        headers: {
-            'Content-Type': 'application/json',
-            'api_access_token': api_access_token,
-        },
-    });
+        // Crear la conversación con el contacto (encontrado o creado)
+        const conversationData = {
+            inbox_id: contactData.inbox_id,
+            source_id: target.custom_attributes?.id || null,
+            contact_id: target.id,
+            status: 'open',
+            assignee_id: '19',
+            team_id: 4,
+            message: {
+                content: contactData.system_message,
+                private: true,
+            }
+        };
 
-    console.log(`✅ Conversación creada exitosamente | Conversación ID: ${createResp.data.id} | Lead: ${lead.name} | Etapa: D+${etapaConfig.day}`);
+        const createResp = await axios.post(`${chatwoot_url}/api/v1/accounts/2/conversations`, conversationData, {
+            headers: {
+                'Content-Type': 'application/json',
+                'api_access_token': api_access_token,
+            },
+        });
+
+        primaryConversationId = createResp.data.id;
+        console.log(`✅ Conversación creada exitosamente | Conversación ID: ${primaryConversationId} | Lead: ${lead.name} | Etapa: ${etapaTag(etapaConfig)}`);
+    } else {
+        console.log(`⏭️ Etapa ${etapaTag(etapaConfig)} sin conversación principal | Contacto ID: ${target.id} | Solo se crea la del canal configurado`);
+    }
 
     let secondaryResult = null;
     let secondaryError = null;
 
-    if (etapa === '7' && etapaConfig.secondaryConversation) {
-        console.log(`💬 Abriendo conversación secundaria D+7 | Contacto ID: ${target.id} | Inbox: ${etapaConfig.secondaryConversation.inboxId}`);
+    if (etapaConfig.secondaryConversation) {
+        console.log(`💬 Abriendo conversación del canal | Contacto ID: ${target.id} | Inbox: ${etapaConfig.secondaryConversation.inboxId} | Etapa: ${etapaTag(etapaConfig)}`);
         try {
             secondaryResult = await resolveSecondaryConversation(target.id, etapaConfig.secondaryConversation);
-            console.log(`✅ Conversación secundaria D+7 (${secondaryResult.action}) | ID: ${secondaryResult.conversationId} | Lead: ${lead.name}`);
+            console.log(`✅ Conversación del canal (${secondaryResult.action}) | ID: ${secondaryResult.conversationId} | Lead: ${lead.name}`);
         } catch (error) {
             secondaryError = error.message;
-            console.error(`❌ Error al abrir conversación secundaria D+7 | Contacto ID: ${target.id}:`, error.message);
+            console.error(`❌ Error al abrir conversación del canal | Contacto ID: ${target.id}:`, error.message);
             if (error.response?.data) {
                 console.error('📋 Detalles del error:', JSON.stringify(error.response.data, null, 2));
             }
         }
     }
 
+    // En etapas con conversación principal deshabilitada, la del canal es la única:
+    // si falla, el lead se reporta como fallido.
+    if (etapaConfig.primaryDisabled && !secondaryResult) {
+        return {
+            success: false,
+            leadId: lead.id,
+            leadName: lead.name,
+            contactId: target.id,
+            etapa: etapaTag(etapaConfig),
+            etapaName: etapaConfig.name,
+            error: secondaryError || 'No se pudo crear la conversación del canal'
+        };
+    }
+
     return {
         success: true,
         leadId: lead.id,
         leadName: lead.name,
-        conversationId: createResp.data.id,
+        conversationId: primaryConversationId,
         contactId: target.id,
         wasCreated: filterResp.data.meta.count === 0,
-        etapa: `D+${etapaConfig.day}`,
+        etapa: etapaTag(etapaConfig),
         etapaName: etapaConfig.name,
         secondaryConversationId: secondaryResult?.conversationId || null,
         secondaryConversationAction: secondaryResult?.action || null,
         secondaryError,
-        message: 'Conversación creada exitosamente'
+        message: primaryConversationId ? 'Conversación creada exitosamente' : 'Conversación del canal creada exitosamente'
     };
 };
 
@@ -400,7 +445,7 @@ const onboarding = async (req, res) => {
         }
 
         const etapaConfig = getEtapaConfig(etapa);
-        console.log(`✅ [${requestId}] Etapa válida: D+${etapaConfig.day} - ${etapaConfig.name} (${etapaConfig.type})`);
+        console.log(`✅ [${requestId}] Etapa válida: ${etapaTag(etapaConfig)} - ${etapaConfig.name} (${etapaConfig.type})`);
         
         // Si la etapa es "starter-pack", redirigir al controlador HSM
         if (etapa === 'starter-pack') {
@@ -419,7 +464,7 @@ const onboarding = async (req, res) => {
             });
         }
 
-        console.log(`📦 [${requestId}] Procesando ${leads.length} lead(s) para etapa D+${etapaConfig.day}...`);
+        console.log(`📦 [${requestId}] Procesando ${leads.length} lead(s) para etapa ${etapaTag(etapaConfig)}...`);
 
         const results = [];
         const errors = [];
@@ -466,7 +511,7 @@ const onboarding = async (req, res) => {
                     success: false,
                     leadId: lead.id,
                     leadName: lead.name,
-                    etapa: `D+${etapaConfig.day}`,
+                    etapa: etapaTag(etapaConfig),
                     etapaName: etapaConfig.name,
                     error: error.message
                 });
@@ -479,20 +524,22 @@ const onboarding = async (req, res) => {
         console.log(`\n${'='.repeat(80)}`);
         console.log(`📊 [${requestId}] RESUMEN PROCESO ONBOARDING`);
         console.log(`${'='.repeat(80)}`);
-        console.log(`Etapa: D+${etapaConfig.day} - ${etapaConfig.name}`);
+        console.log(`Etapa: ${etapaTag(etapaConfig)} - ${etapaConfig.name}`);
         console.log(`Total leads recibidos: ${leads.length}`);
         console.log(`✅ Exitosos: ${successCount}`);
         console.log(`❌ Fallidos: ${failureCount}`);
         console.log(`🆕 Contactos creados: ${contactsCreated}`);
         console.log(`🔍 Contactos encontrados: ${contactsFound}`);
         if (etapaConfig.secondaryConversation) {
-            console.log(`💬 Conversaciones secundarias D+7 | Creadas: ${secondaryCreated} | Reutilizadas: ${secondaryReused} | Reabiertas: ${secondaryReopened} | Fallidas: ${secondaryFailed}`);
+            const label = etapaConfig.primaryDisabled ? 'Conversaciones del canal' : 'Conversaciones secundarias';
+            console.log(`💬 ${label} | Creadas: ${secondaryCreated} | Reutilizadas: ${secondaryReused} | Reabiertas: ${secondaryReopened} | Fallidas: ${secondaryFailed}`);
         }
         console.log(`${'='.repeat(80)}\n`);
 
         return res.status(200).json({
             requestId: requestId,
-            etapa: `D+${etapaConfig.day}`,
+            etapaKey: etapa,
+            etapa: etapaTag(etapaConfig),
             etapaName: etapaConfig.name,
             total: leads.length,
             processed: results.length + errors.length,
