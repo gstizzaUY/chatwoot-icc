@@ -213,9 +213,11 @@ const resolveSecondaryConversation = async (contactId, config) => {
     }
 
     // 3. No existía ninguna conversación en el canal → crear una nueva.
-    // Se crea en estado `pending` y luego se abre: las automatizaciones de
-    // Chatwoot "Asigna a Melany..." (evento conversation_created, condición
-    // status = open) no se disparan y se respeta el agente asignado por el HUB.
+    // Se crea en estado `pending` y se abre unos segundos después (en segundo
+    // plano): las automatizaciones de Chatwoot "Asigna a Melany..." (evento
+    // conversation_created, condición status = open) se evalúan de forma
+    // asíncrona sobre el estado actual, así que hay que abrirla recién cuando
+    // ya corrieron. Probado el 14/12/2026: abrirla al instante no alcanza.
     const createResp = await axios.post(
         `${chatwoot_url}/api/v1/accounts/2/conversations`,
         {
@@ -233,17 +235,39 @@ const resolveSecondaryConversation = async (contactId, config) => {
     );
 
     const newConversationId = createResp.data.id;
-    try {
-        await axios.post(
-            `${chatwoot_url}/api/v1/accounts/2/conversations/${newConversationId}/toggle_status`,
-            { status: 'open' },
-            { headers: chatwootHeaders }
-        );
-    } catch (error) {
-        console.warn(`⚠️ Conversación ${newConversationId} creada pero no se pudo pasar a 'open' (queda en pending):`, error.message);
-    }
+    openAfterAutomations(newConversationId, config).catch((error) => {
+        console.warn(`⚠️ Conversación ${newConversationId}: error al abrirla/verificar asignación:`, error.message);
+    });
 
     return { conversationId: newConversationId, action: 'created' };
+};
+
+const OPEN_DELAY_MS = 5000;
+const VERIFY_DELAY_MS = 5000;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Abre una conversación recién creada en `pending` cuando las automatizaciones
+ * de conversation_created ya se evaluaron, y verifica que siga asignada al
+ * agente/equipo del HUB (si alguna regla la pisó, la reasigna).
+ */
+const openAfterAutomations = async (conversationId, config) => {
+    await sleep(OPEN_DELAY_MS);
+    await axios.post(
+        `${chatwoot_url}/api/v1/accounts/2/conversations/${conversationId}/toggle_status`,
+        { status: 'open' },
+        { headers: chatwootHeaders }
+    );
+
+    await sleep(VERIFY_DELAY_MS);
+    const { data: conversation } = await axios.get(
+        `${chatwoot_url}/api/v1/accounts/2/conversations/${conversationId}`,
+        { headers: chatwootHeaders }
+    );
+    if (conversation.meta?.assignee?.id !== config.assigneeId) {
+        console.warn(`⚠️ Conversación ${conversationId} quedó asignada a ${conversation.meta?.assignee?.name || 'nadie'}; se reasigna al agente ${config.assigneeId}`);
+    }
+    await ensureAssignment(conversation, config);
 };
 
 const processLead = async (lead, etapa) => {
