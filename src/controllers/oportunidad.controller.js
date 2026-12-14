@@ -3,6 +3,7 @@ import dotenv from 'dotenv';
 import { normalizePhone } from '../utils/phone.utils.js';
 import rdStationClient from '../clients/rdstation.client.js';
 import { STAGE_LABELS } from '../utils/stage-labels.utils.js';
+import { INBOXES } from '../config/inboxes.js';
 
 dotenv.config();
 
@@ -21,8 +22,10 @@ const chatwoot = axios.create({
     timeout: 30000
 });
 
-// ── Inbox: "iChef Center Wpp" (id=34) ────────────────────────────────────────
-const INBOX_ID    = 34;
+// ── Inbox: "iChef Center Wpp" (INBOXES.CENTER_WPP, hoy 76; antes 34) ─────────
+// Es un Channel::Api: no hace falta enviar source_id; Chatwoot crea el
+// contact_inbox (source_id UUID) al crear la conversación con contact_id.
+const INBOX_ID    = INBOXES.CENTER_WPP;
 // Agente Melany Fulco (id=14), Team "ventas" (id=2)
 const ASSIGNEE_ID = 14;
 const TEAM_ID     = 2;
@@ -145,23 +148,31 @@ const createContact = async (lead) => {
 /**
  * Busca si ya existe una conversación abierta en el inbox configurado para este contacto.
  * Retorna la conversación existente o null.
+ *
+ * Si la consulta falla, lanza el error: es preferible marcar el lead como
+ * error antes que crear una conversación duplicada a ciegas.
  */
 const findOpenConversation = async (contactId) => {
     try {
         const resp = await chatwoot.get(`/contacts/${contactId}/conversations`);
         const conversations = resp.data?.payload || resp.data || [];
-        const existing = conversations.find(c => c.inbox_id === INBOX_ID && c.status === 'open');
+        const existing = conversations.find(c => Number(c.inbox_id) === INBOX_ID && c.status === 'open');
         return existing || null;
     } catch (err) {
-        console.warn(`[oportunidad] Error buscando conversaciones del contacto ${contactId}: ${err.message}`);
-        return null;
+        console.error(
+            `[oportunidad] Error buscando conversaciones del contacto ${contactId} ` +
+            `(HTTP ${err.response?.status ?? 'N/A'}): ${err.message}`
+        );
+        throw err;
     }
 };
 
 /**
  * Crea una conversación en el inbox indicado con el agente asignado.
+ * Si Chatwoot rechaza la creación, deja un log con email, inbox_id, status HTTP
+ * y la respuesta completa de Chatwoot, y relanza el error.
  */
-const createConversation = async (contactId) => {
+const createConversation = async (contactId, email) => {
     const payload = {
         inbox_id:    INBOX_ID,
         contact_id:  contactId,
@@ -170,9 +181,30 @@ const createConversation = async (contactId) => {
         team_id:     TEAM_ID
     };
 
-    console.log(`[oportunidad] Creando conversación para contactId=${contactId}`);
-    const resp = await chatwoot.post('/conversations', payload);
-    return resp.data;
+    console.log(`[oportunidad] Creando conversación para contactId=${contactId} en inbox_id=${INBOX_ID}`);
+    try {
+        const resp = await chatwoot.post('/conversations', payload);
+        return resp.data;
+    } catch (err) {
+        console.error(
+            '[oportunidad] ✗ FALLÓ la creación de conversación en Chatwoot:',
+            JSON.stringify({
+                email:      email || null,
+                contactId,
+                inbox_id:   INBOX_ID,
+                httpStatus: err.response?.status ?? null,
+                chatwootResponse: err.response?.data ?? null,
+                error:      err.message
+            })
+        );
+        if (err.response?.status === 404) {
+            console.error(
+                `[oportunidad]   El inbox ${INBOX_ID} probablemente no existe en Chatwoot. ` +
+                'Revisar CHATWOOT_INBOX_CENTER_WPP.'
+            );
+        }
+        throw err;
+    }
 };
 
 /**
@@ -293,6 +325,97 @@ async function getReferidoPortalInfo(lead) {
     }
 }
 
+// ── Procesamiento de un lead (reutilizable) ──────────────────────────────────
+
+/**
+ * Procesa un lead de oportunidad abierta. Lo usan el endpoint y
+ * scripts/reprocess-oportunidades.js.
+ *
+ * Reutiliza la conversación abierta del inbox si existe (no duplica).
+ * Con { dryRun: true } solo consulta Chatwoot/RD y devuelve lo que haría,
+ * sin crear contactos, conversaciones, etiquetas ni notas.
+ *
+ * @param {Object} lead - Lead con forma de RD Station ({ id, uuid, email, name, mobile_phone, ... })
+ * @param {{ dryRun?: boolean }} [options]
+ * @returns {Promise<Object>} Detalle del resultado (status 'ok' | 'dry-run')
+ */
+export const processOportunidadLead = async (lead, { dryRun = false } = {}) => {
+    console.log(`[oportunidad] --- Procesando${dryRun ? ' (DRY-RUN)' : ''}: ${lead.name} | email: ${lead.email} | tel: ${lead.personal_phone || lead.mobile_phone || lead.phone || 'N/A'}`);
+
+    // 1. Buscar o crear contacto en Chatwoot
+    let contact = await findContact(lead);
+    let wasCreated = false;
+
+    if (!contact) {
+        if (dryRun) {
+            return {
+                leadId: lead.id, email: lead.email, status: 'dry-run',
+                contactId: null, inboxId: INBOX_ID,
+                action: 'crearía contacto + conversación + etiqueta + nota'
+            };
+        }
+        contact = await createContact(lead);
+        if (contact._wasCreated) {
+            wasCreated = true;
+            console.log(`[oportunidad] Contacto nuevo creado: ID ${contact.id}`);
+        } else {
+            console.log(`[oportunidad] Contacto encontrado (tel duplicado): ID ${contact.id}`);
+        }
+    } else {
+        console.log(`[oportunidad] Contacto encontrado: ID ${contact.id}`);
+    }
+
+    // 2. Verificar si ya existe conversación abierta en el inbox
+    let conversation = await findOpenConversation(contact.id);
+    let conversationWasReused = false;
+
+    if (dryRun) {
+        return {
+            leadId: lead.id, email: lead.email, status: 'dry-run',
+            contactId: contact.id, inboxId: INBOX_ID,
+            conversationId: conversation?.id || null,
+            action: conversation
+                ? `reutilizaría conversación abierta ${conversation.id} (etiqueta + nota)`
+                : 'crearía conversación + etiqueta + nota'
+        };
+    }
+
+    if (conversation) {
+        conversationWasReused = true;
+        console.log(`[oportunidad] Conversación existente reutilizada: ID ${conversation.id}`);
+    } else {
+        // 3. Crear conversación en "iChef Center Wpp" (INBOXES.CENTER_WPP)
+        conversation = await createConversation(contact.id, lead.email || contact.email);
+        if (!conversation?.id) throw new Error(`Chatwoot no retornó conversación válida: ${JSON.stringify(conversation)}`);
+        console.log(`[oportunidad] Conversación creada: ID ${conversation.id} (inbox ${INBOX_ID})`);
+    }
+
+    // 4. Asegurar la etiqueta "oportunidad" también cuando se
+    // reutiliza una conversación existente. Elimina etiquetas de
+    // etapa incompatibles, como lead_calificado.
+    await ensureLabel(conversation.id);
+
+    // 5. Detectar si es un referido del portal (evento "referido-portal")
+    const referidoInfo = await getReferidoPortalInfo(lead);
+    if (referidoInfo.esReferido) {
+        console.log(`[oportunidad] Lead "${lead.name}" es un referido del portal (referente: ${referidoInfo.nombre})`);
+    }
+
+    // 6. Crear nota interna
+    await createInternalNote(conversation.id, referidoInfo);
+    console.log(`[oportunidad] ✓ Nota interna creada en conversación ${conversation.id}`);
+
+    return {
+        leadId:                lead.id,
+        email:                 lead.email,
+        contactId:             contact.id,
+        contactCreated:        wasCreated,
+        conversationId:        conversation.id,
+        conversationReused:    conversationWasReused,
+        status:                'ok'
+    };
+};
+
 // ── Handler principal ─────────────────────────────────────────────────────────
 
 /**
@@ -301,7 +424,7 @@ async function getReferidoPortalInfo(lead) {
  * Recibe leads desde una automatización de RD Station cuando se crea una oportunidad.
  * Para cada lead:
  *   1. Busca o crea el contacto en Chatwoot.
- *   2. Abre una conversación en el canal "iChef Center Wpp" (id=34),
+ *   2. Abre una conversación en el canal "iChef Center Wpp" (INBOXES.CENTER_WPP),
  *      estado abierta, asignada a Melany Fulco (id=14), team "ventas" (id=2).
  *   3. Agrega la etiqueta "oportunidad".
  *   4. Crea una nota interna: "Oportunidad Abierta en rd-station a partir de lead scoring"
@@ -338,68 +461,13 @@ const oportunidadAbierta = async (req, res) => {
 
         for (const lead of leads) {
             try {
-                console.log(`[oportunidad] --- Procesando: ${lead.name} | email: ${lead.email} | tel: ${lead.personal_phone || lead.mobile_phone || lead.phone || 'N/A'}`);
-
-                // 1. Buscar o crear contacto en Chatwoot
-                let contact = await findContact(lead);
-                let wasCreated = false;
-
-                if (!contact) {
-                    contact = await createContact(lead);
-                    if (contact._wasCreated) {
-                        wasCreated = true;
-                        console.log(`[oportunidad] Contacto nuevo creado: ID ${contact.id}`);
-                    } else {
-                        console.log(`[oportunidad] Contacto encontrado (tel duplicado): ID ${contact.id}`);
-                    }
-                } else {
-                    console.log(`[oportunidad] Contacto encontrado: ID ${contact.id}`);
-                }
-
-                // 2. Verificar si ya existe conversación abierta en el inbox
-                let conversation = await findOpenConversation(contact.id);
-                let conversationWasReused = false;
-
-                if (conversation) {
-                    conversationWasReused = true;
-                    console.log(`[oportunidad] Conversación existente reutilizada: ID ${conversation.id}`);
-                } else {
-                    // 3. Crear conversación en "iChef Center Wpp" (id=34)
-                    conversation = await createConversation(contact.id);
-                    if (!conversation?.id) throw new Error(`Chatwoot no retornó conversación válida: ${JSON.stringify(conversation)}`);
-                    console.log(`[oportunidad] Conversación creada: ID ${conversation.id}`);
-                }
-
-                // 4. Asegurar la etiqueta "oportunidad" también cuando se
-                // reutiliza una conversación existente. Elimina etiquetas de
-                // etapa incompatibles, como lead_calificado.
-                await ensureLabel(conversation.id);
-
-                // 5. Detectar si es un referido del portal (evento "referido-portal")
-                const referidoInfo = await getReferidoPortalInfo(lead);
-                if (referidoInfo.esReferido) {
-                    console.log(`[oportunidad] Lead "${lead.name}" es un referido del portal (referente: ${referidoInfo.nombre})`);
-                }
-
-                // 6. Crear nota interna
-                await createInternalNote(conversation.id, referidoInfo);
-                console.log(`[oportunidad] ✓ Nota interna creada en conversación ${conversation.id}`);
-
+                const detail = await processOportunidadLead(lead);
                 results.created += 1;
-                results.details.push({
-                    leadId:                lead.id,
-                    email:                 lead.email,
-                    contactId:             contact.id,
-                    contactCreated:        wasCreated,
-                    conversationId:        conversation.id,
-                    conversationReused:    conversationWasReused,
-                    status:                'ok'
-                });
-
+                results.details.push(detail);
             } catch (err) {
                 results.errors += 1;
                 console.error(
-                    `[oportunidad] ✗ ERROR lead "${lead.name}" (${lead.email || lead.personal_phone || lead.mobile_phone || 'sin contacto'}):`,
+                    `[oportunidad] ✗ ERROR lead "${lead.name}" (${lead.email || lead.personal_phone || lead.mobile_phone || 'sin contacto'}) inbox_id=${INBOX_ID}:`,
                     err.message
                 );
                 if (err.response?.status)  console.error(`  HTTP ${err.response.status}`);
@@ -410,7 +478,8 @@ const oportunidadAbierta = async (req, res) => {
                     email:  lead.email,
                     status: 'error',
                     error:  err.message,
-                    httpStatus: err.response?.status
+                    httpStatus: err.response?.status,
+                    inboxId: INBOX_ID
                 });
             }
 

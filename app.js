@@ -70,7 +70,13 @@ app.use('/api/v2', v2Routes);
 import { startDashboardScheduler } from './src/scheduler/dashboard-scheduler.js';
 startDashboardScheduler();
 
+// Validación (solo log) de que los inboxes configurados existen en Chatwoot
+import { validateConfiguredInboxes } from './src/services/inbox-validation.service.js';
+
 app.listen(port, () => {
     console.log(`Servidor corriendo en puerto ${port}`);
     console.log('✅ Aplicación iniciada correctamente');
+    validateConfiguredInboxes().catch((err) => {
+        console.warn('[inboxes] Error inesperado validando inboxes:', err.message);
+    });
 });
