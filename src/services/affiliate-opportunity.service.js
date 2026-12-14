@@ -1,4 +1,5 @@
 import chatwootClient from '../clients/chatwoot.client.js';
+import { INBOXES } from '../config/inboxes.js';
 import {
     createCrmDealNote,
     findCrmContactByEmail,
@@ -32,14 +33,12 @@ import {
  *   - actualiza los custom fields del deal;
  *   - envía seller-asignado a C y referido-asignado al Seller;
  *   - agrega nota en RD CRM si RD_CRM_NOTE_USER_ID está configurado;
- *   - asegura la conversación de supervisión en Chatwoot cuenta 2, inbox 68;
+ *   - asegura la conversación de supervisión en Chatwoot cuenta 2, inbox INBOXES.SELLER_OPPORTUNITIES (68);
  *   - NO crea deals si no existe uno (Fase 5 puede agregar fallback).
  */
 
 const OPPORTUNITY_PIPELINE = 'Agendamiento demo';
-const SUPERVISION_INBOX_ID = Number(
-    process.env.CHATWOOT_SELLER_OPPORTUNITIES_INBOX_ID || 68,
-);
+const SUPERVISION_INBOX_ID = INBOXES.SELLER_OPPORTUNITIES;
 
 function asString(value) {
     return value === null || value === undefined ? '' : String(value).trim();

@@ -1,6 +1,7 @@
 import axios from 'axios';
 import dotenv from 'dotenv';
 import onboardingHsmStarterPack from './onboardingHsmController.js';
+import { INBOXES } from '../src/config/inboxes.js';
 
 dotenv.config();
 
@@ -43,7 +44,7 @@ const ETAPAS_CONFIG = {
                  '🎯 Objetivo: Seguimiento después de una semana de uso. Consultar sobre la experiencia, recomendar recetas y funcionalidades de la app.',
         // Conversación adicional que se abre SOLO en D+7 (la principal no cambia)
         secondaryConversation: {
-            inboxId: 76,        // iChef Center Wpp
+            inboxId: INBOXES.CENTER_WPP, // iChef Center Wpp
             assigneeId: 30,     // Dayana Da Silva
             teamId: 2,          // ventas
             message: 'Cierre comercial / Compartir Experiencia iChef',
@@ -87,7 +88,7 @@ const ETAPAS_CONFIG = {
         name: 'Cierre Comercial (solo iChef Center)',
         primaryDisabled: true,
         secondaryConversation: {
-            inboxId: 76,        // iChef Center Wpp
+            inboxId: INBOXES.CENTER_WPP, // iChef Center Wpp
             assigneeId: 30,     // Dayana Da Silva
             teamId: 2,          // ventas
             message: 'Cierre comercial / Compartir Experiencia iChef',

@@ -1,6 +1,7 @@
 import axios from 'axios';
 import dotenv from 'dotenv';
 import { STAGE_LABELS, LABEL_DRY_RUN, logLabelChange, getStageLabelsForContact } from '../src/utils/stage-labels.utils.js';
+import { INBOXES } from '../src/config/inboxes.js';
 
 dotenv.config();
 
@@ -84,7 +85,7 @@ const importContacts = async (req, res) => {
 
     const contactData = {
         "name": contact.firstname + ' ' + contact.lastname,
-        "inbox_id": formattedPhone ? 23 : 1,
+        "inbox_id": formattedPhone ? INBOXES.MARTY_WPP : 1,
         "email": contact.email,
         "phone_number": formattedPhone,
         "custom_attributes": {
@@ -555,7 +556,7 @@ const createContact = async (req, res) => {
 
     const contactData = {
         "name": contact.firstname + ' ' + contact.lastname,
-        "inbox_id": formattedPhone ? 23 : 1,  
+        "inbox_id": formattedPhone ? INBOXES.MARTY_WPP : 1,  
         "email": contact.email,
         "phone_number": formattedPhone,
         "custom_attributes": {

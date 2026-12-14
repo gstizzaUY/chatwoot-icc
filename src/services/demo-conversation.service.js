@@ -1,4 +1,5 @@
 import chatwootClient from '../clients/chatwoot.client.js';
+import { INBOXES } from '../config/inboxes.js';
 import { normalizePhone } from '../utils/phone.utils.js';
 import { generateEmailFromPhone, isFakeEmail, isValidEmail } from '../utils/email.utils.js';
 
@@ -10,8 +11,8 @@ import { generateEmailFromPhone, isFakeEmail, isValidEmail } from '../utils/emai
  * contacto y el evento de conversión en RD Station (eso lo hace el
  * controlador), este servicio:
  *   1. Busca (o crea) el contacto en Chatwoot.
- *   2. Abre (o reutiliza/reabre) una conversación en el canal WhatsApp
- *      "iChef Center Wpp" (inbox 34), asignada a Melany Fulco (14) y al
+ *   2. Abre (o reutiliza/reabre) una conversación en el canal
+ *      "iChef Center Wpp" (INBOXES.CENTER_WPP), asignada a Melany Fulco (14) y al
  *      team ventas (2).
  *   3. Agrega la etiqueta "demo" (sin pisar las existentes).
  *   4. Crea una nota privada con los detalles de la demo.
@@ -20,7 +21,7 @@ import { generateEmailFromPhone, isFakeEmail, isValidEmail } from '../utils/emai
 
 // Configuración de la conversación de demo (canal, asignación y etiqueta)
 const DEMO_CONVERSATION_CONFIG = {
-    inboxId: 34,        // iChef Center Wpp
+    inboxId: INBOXES.CENTER_WPP, // iChef Center Wpp (76)
     assigneeId: 14,     // Melany Fulco
     teamId: 2,          // Team ventas
     label: 'demo'
