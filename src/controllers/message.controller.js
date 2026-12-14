@@ -1,4 +1,5 @@
 import agentOrchestratorService from '../services/agent-orchestrator.service.js';
+import { INBOXES } from '../config/inboxes.js';
 
 /**
  * Controlador para webhooks de mensajes
@@ -28,23 +29,23 @@ export const messageCreated = async (req, res) => {
 
         const inboxId = payload.conversation?.inbox_id;
 
-        // EXCEPCIÓN: Canal 23 (iChef Marty Wpp) - verificar si es el mensaje trigger del Nutridor
-        const isChannel23 = inboxId === 23;
+        // EXCEPCIÓN: canal iChef Marty Wpp (INBOXES.MARTY_WPP) - verificar si es el mensaje trigger del Nutridor
+        const isChannel23 = inboxId === INBOXES.MARTY_WPP;
         
-        // Si es canal 23 y mensaje saliente, verificar si contiene el trigger
+        // Si es canal Marty Wpp y mensaje saliente, verificar si contiene el trigger
         if (!isIncoming && isChannel23) {
             const messageContent = (payload.content || '').toLowerCase();
             const hasTrigger = messageContent.includes('como no ingresaste ninguna opción');
             
             if (!hasTrigger) {
-                console.log('⏭️  Mensaje saliente en canal 23 sin trigger - ignorado');
+                console.log('⏭️  Mensaje saliente en canal Marty Wpp sin trigger - ignorado');
                 return res.status(200).json({
                     success: true,
                     message: 'Mensaje saliente sin trigger ignorado'
                 });
             }
             
-            console.log('📤 Mensaje trigger detectado en canal 23 - procesando...');
+            console.log('📤 Mensaje trigger detectado en canal Marty Wpp - procesando...');
         }
 
         // Ignorar mensajes salientes (del agente humano) en otros canales

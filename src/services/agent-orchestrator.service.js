@@ -1,5 +1,6 @@
 import agentFactory from '../agents/AgentFactory.js';
 import contextBuilderService from './shared/context-builder.service.js';
+import { INBOXES } from '../config/inboxes.js';
 import {
     CHANNEL_TO_AGENT,
     AGENT_TRIGGERS,
@@ -45,16 +46,16 @@ class AgentOrchestratorService {
 
             console.log(`🤖 Agente determinado: ${agentType} para inbox ${inboxId}`);
 
-            // SALVEDAD: Canal 23 (iChef Marty Wpp) tiene prioridad de Nutridor
+            // SALVEDAD: canal iChef Marty Wpp (INBOXES.MARTY_WPP) tiene prioridad de Nutridor
             // Si Nutridor debe activarse o está activo, bloquear otros agentes
-            if (inboxId === 23 && eventType === 'message_created') {
+            if (inboxId === INBOXES.MARTY_WPP && eventType === 'message_created') {
                 const nutridorPriority = await this._checkNutridorPriority(
                     payload.conversation?.id,
                     agentType
                 );
 
                 if (nutridorPriority.shouldBlockOtherAgents) {
-                    console.log(`🌱 Canal 23: Nutridor tiene prioridad - bloqueando ${agentType}`);
+                    console.log(`🌱 Canal Marty Wpp: Nutridor tiene prioridad - bloqueando ${agentType}`);
                     
                     // Si el agente actual ES el nutridor, continuar
                     // Si es otro agente (PreVenta), bloquear
@@ -264,7 +265,7 @@ class AgentOrchestratorService {
     }
 
     /**
-     * Verifica si el Nutridor debe tener prioridad sobre otros agentes (canal 23)
+     * Verifica si el Nutridor debe tener prioridad sobre otros agentes (canal iChef Marty Wpp)
      * 
      * @private
      * @param {number} conversationId - ID de la conversación
@@ -300,7 +301,7 @@ class AgentOrchestratorService {
             // Verificar si un humano ya respondió
             const humanResponded = nutridorAgent.hasHumanResponded(context.messages);
 
-            console.log(`🔍 Prioridad Nutridor - Canal 23:`, {
+            console.log(`🔍 Prioridad Nutridor - Canal Marty Wpp:`, {
                 isActive,
                 shouldActivate,
                 humanResponded,
