@@ -4,7 +4,12 @@
  * Mapea cada inbox_id de Chatwoot a un slug normalizado (para nombres de eventos
  * de RD Station) y a un canal legible. La lista se mantiene en sincronía con los
  * inboxes reales de la cuenta de Chatwoot (consultar con GET /api/v1/accounts/:id/inboxes).
+ *
+ * Los slugs NO deben cambiar: forman parte de nombres de eventos de RD Station.
+ * Si Chatwoot recrea un inbox, se actualiza su ID en src/config/inboxes.js y el
+ * slug se conserva.
  */
+import { INBOXES } from '../config/inboxes.js';
 
 export const INBOX_TO_CHANNEL = {
     1:  { slug: 'correo-marty',          channel: 'email' },
@@ -13,15 +18,15 @@ export const INBOX_TO_CHANNEL = {
     14: { slug: 'manual-wpp',            channel: 'api' },
     15: { slug: 'manual-presencial',     channel: 'api' },
     20: { slug: 'pre-venta-sdr',         channel: 'api' },
-    23: { slug: 'ichef-marty-wpp',       channel: 'whatsapp' },
     33: { slug: 'correo-marty-mkt-rd',   channel: 'email' },
-    34: { slug: 'ichef-center-wpp',      channel: 'whatsapp' },
     38: { slug: 'experiencias-ichef-wpp', channel: 'whatsapp' },
     41: { slug: 'actualizaciones-firmware', channel: 'api' },
     46: { slug: 'ichef-mkt-wpp',         channel: 'whatsapp' },
-    47: { slug: 'ichef-sistemas-wpp',    channel: 'whatsapp' },
-    48: { slug: 'ichef-comercial-wpp',   channel: 'whatsapp' },
-    54: { slug: 'ichefuy',               channel: 'instagram' }
+    54: { slug: 'ichefuy',               channel: 'instagram' },
+    [INBOXES.SELLER_OPPORTUNITIES]: { slug: 'sellers-oportunidades', channel: 'api' },
+    [INBOXES.CENTER_WPP]:    { slug: 'ichef-center-wpp',    channel: 'whatsapp' }, // antes 34
+    [INBOXES.COMERCIAL_WPP]: { slug: 'ichef-comercial-wpp', channel: 'whatsapp' }, // antes 48
+    [INBOXES.MARTY_WPP]:     { slug: 'ichef-marty-wpp',     channel: 'whatsapp' }  // antes 23
 };
 
 /**

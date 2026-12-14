@@ -1,6 +1,7 @@
 /**
  * Constantes para sistema de agentes IA
  */
+import { INBOXES } from '../config/inboxes.js';
 
 // Tipos de agentes disponibles
 export const AGENT_TYPES = {
@@ -12,20 +13,20 @@ export const AGENT_TYPES = {
 
 // Canales de pre-venta (comerciales)
 export const PRE_VENTA_CHANNELS = [
-    23, // iChef Marty Wpp (con prioridad de Nutridor primero)
-    33, // Correo Marty MKT-RD
-    1,  // Correo Marty
-    20, // Pre-Venta SDR
-    34, // iChef Center Wpp
-    46, // iChef MKT Wpp
-    12, // Correo Comercial
-    45, // iChef Comercial Wpp
-    54  // ichefuy (Instagram)
+    INBOXES.MARTY_WPP,     // iChef Marty Wpp (con prioridad de Nutridor primero)
+    33,                    // Correo Marty MKT-RD
+    1,                     // Correo Marty
+    20,                    // Pre-Venta SDR
+    INBOXES.CENTER_WPP,    // iChef Center Wpp
+    46,                    // iChef MKT Wpp
+    12,                    // Correo Comercial
+    INBOXES.COMERCIAL_WPP, // iChef Comercial Wpp
+    54                     // ichefuy (Instagram)
 ];
 
 // Canales de nutridor (captura de información)
 export const NUTRIDOR_CHANNELS = [
-    23  // iChef Marty Wpp (con bot pre-atendedor)
+    INBOXES.MARTY_WPP  // iChef Marty Wpp (con bot pre-atendedor)
 ];
 
 // Canales de post-venta
@@ -35,17 +36,17 @@ export const POST_VENTA_CHANNELS = [
 ];
 
 // Mapeo de canales a tipos de agente
-// NOTA: Canal 23 tiene configuración especial - prioridad Nutridor, luego PreVenta
+// NOTA: el canal iChef Marty Wpp tiene configuración especial - prioridad Nutridor, luego PreVenta
 export const CHANNEL_TO_AGENT = {
     // Pre-venta
-    23: AGENT_TYPES.PRE_VENTA,  // iChef Marty Wpp (Nutridor tiene prioridad)
+    [INBOXES.MARTY_WPP]: AGENT_TYPES.PRE_VENTA,     // iChef Marty Wpp (Nutridor tiene prioridad)
     33: AGENT_TYPES.PRE_VENTA,
     1: AGENT_TYPES.PRE_VENTA,
     20: AGENT_TYPES.PRE_VENTA,
-    34: AGENT_TYPES.PRE_VENTA,
+    [INBOXES.CENTER_WPP]: AGENT_TYPES.PRE_VENTA,    // iChef Center Wpp
     46: AGENT_TYPES.PRE_VENTA,
     12: AGENT_TYPES.PRE_VENTA,
-    45: AGENT_TYPES.PRE_VENTA,
+    [INBOXES.COMERCIAL_WPP]: AGENT_TYPES.PRE_VENTA, // iChef Comercial Wpp
     54: AGENT_TYPES.PRE_VENTA,  // ichefuy (Instagram)
     
     // Post-venta
