@@ -212,13 +212,16 @@ const resolveSecondaryConversation = async (contactId, config) => {
         }
     }
 
-    // 3. No existía ninguna conversación en el canal → crear una nueva
+    // 3. No existía ninguna conversación en el canal → crear una nueva.
+    // Se crea en estado `pending` y luego se abre: las automatizaciones de
+    // Chatwoot "Asigna a Melany..." (evento conversation_created, condición
+    // status = open) no se disparan y se respeta el agente asignado por el HUB.
     const createResp = await axios.post(
         `${chatwoot_url}/api/v1/accounts/2/conversations`,
         {
             inbox_id: config.inboxId,
             contact_id: contactId,
-            status: 'open',
+            status: 'pending',
             assignee_id: config.assigneeId,
             team_id: config.teamId,
             message: {
@@ -229,7 +232,18 @@ const resolveSecondaryConversation = async (contactId, config) => {
         { headers: chatwootHeaders }
     );
 
-    return { conversationId: createResp.data.id, action: 'created' };
+    const newConversationId = createResp.data.id;
+    try {
+        await axios.post(
+            `${chatwoot_url}/api/v1/accounts/2/conversations/${newConversationId}/toggle_status`,
+            { status: 'open' },
+            { headers: chatwootHeaders }
+        );
+    } catch (error) {
+        console.warn(`⚠️ Conversación ${newConversationId} creada pero no se pudo pasar a 'open' (queda en pending):`, error.message);
+    }
+
+    return { conversationId: newConversationId, action: 'created' };
 };
 
 const processLead = async (lead, etapa) => {
