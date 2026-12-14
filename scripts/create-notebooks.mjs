@@ -13,12 +13,11 @@ const CHROME_PROFILE = 'C:\\Users\\Acer\\AppData\\Local\\notebooklm-mcp\\Data\\c
 const MCP_URL = 'http://127.0.0.1:3000/mcp';
 
 const CHANNELS = [
-  { id: 'ichef-center-wpp',  name: 'iChef Center Wpp',     inboxId: 34 },
-  { id: 'ichef-marty-wpp',   name: 'iChef Marty Wpp',      inboxId: 23 },
-  { id: 'ichef-comercial-wpp', name: 'iChef Comercial Wpp',  inboxId: 48 },
+  { id: 'ichef-center-wpp',  name: 'iChef Center Wpp',     inboxId: 76 }, // antes 34
+  { id: 'ichef-marty-wpp',   name: 'iChef Marty Wpp',      inboxId: 78 }, // antes 23
+  { id: 'ichef-comercial-wpp', name: 'iChef Comercial Wpp',  inboxId: 77 }, // antes 48
   { id: 'experiencias-wpp',  name: 'Experiencias iChef Wpp', inboxId: 38 },
   { id: 'ichef-mkt-wpp',     name: 'iChef MKT Wpp',         inboxId: 46 },
-  { id: 'ichef-sistemas-wpp', name: 'iChef Sistemas Wpp',   inboxId: 47 },
   { id: 'manual-wpp',        name: 'Manual Wpp',            inboxId: 14 },
   { id: 'correo-marty',      name: 'Correo Marty',          inboxId: 1 },
   { id: 'correo-comercial',  name: 'Correo Comercial',      inboxId: 12 },

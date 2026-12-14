@@ -38,8 +38,8 @@ See `docs/AI_AGENTS_SYSTEM.md` for full technical documentation.
 
 | Agent | Trigger | Output | Channels |
 |-------|---------|--------|----------|
-| **Nutridor** | Bot trigger message ("Como no ingresaste ninguna opción...") | Public messages to client (chat + info capture) | 23 |
-| **Pre-Venta** | Client msg #1, then every 5 | Internal note (labels) with captured data + CRM changes (sales suggestions disabled) | 23,33,1,20,34,46,12,45,54 |
+| **Nutridor** | Bot trigger message ("Como no ingresaste ninguna opción...") | Public messages to client (chat + info capture) | 78 |
+| **Pre-Venta** | Client msg #1, then every 5 | Internal note (labels) with captured data + CRM changes (sales suggestions disabled) | 78,33,1,20,76,46,12,77,54 |
 | **Post-Venta** | Client msg #1, then every 5 | Internal note (labels) with support diagnosis | 41,38 |
 | **Resumen** | Conversation → resolved | Full analysis + CRM sync (note with 7 sections) | All |
 
@@ -48,6 +48,8 @@ Key files:
 - `src/agents/base/BaseAgent.js` — Abstract base class (OpenAI + CRM sync)
 - `src/agents/nutridor/NutridorAgent.js` — Only agent that sends public messages
 - `src/constants/agent.constants.js` — Channel mapping, triggers, rate limits
+- `src/config/inboxes.js` — **Single source of Chatwoot inbox IDs** (env: `CHATWOOT_INBOX_CENTER_WPP`=76, `CHATWOOT_INBOX_MARTY_WPP`=78, `CHATWOOT_INBOX_COMERCIAL_WPP`=77, `CHATWOOT_SELLER_OPPORTUNITIES_INBOX_ID`=68). Never hardcode inbox IDs elsewhere; validated against Chatwoot at startup (log only, `src/services/inbox-validation.service.js`)
+- `scripts/reprocess-oportunidades.js` — Re-runs `/api/v2/oportunidad/abierta` logic for given emails/RD uuids (`--dry-run` supported; reuses open conversations)
 - `src/services/shared/field-protection.service.js` — Business rules (never-downgrade, forward-only)
 
 ## Webhook Endpoints
@@ -77,7 +79,7 @@ Motor configurable que detecta eventos (por `eventName` en el body de un único 
 
 ## Demo Agendada (registro-demo)
 `POST /api/rd-station/registro-demo` (V1, `controllers/rdStationControllers.js`) registra contacto + evento de conversión en RD Station y, además, abre/reutiliza una conversación de seguimiento en Chatwoot:
-- **Canal:** inbox 34 (iChef Center Wpp), assignee 14 (Melany Fulco), team 2 (ventas), etiqueta `demo`.
+- **Canal:** inbox 76 (iChef Center Wpp, `INBOXES.CENTER_WPP`), assignee 14 (Melany Fulco), team 2 (ventas), etiqueta `demo`.
 - **Política:** reutiliza la conversación abierta; si no, reabre la cerrada más reciente; si nunca existió, crea una nueva (`reopen`).
 - **Nota privada** con detalles de la demo (nombre, email, teléfono, fecha/hora, local, dirección, origen) y conversación marcada como no leída.
 - **Email:** si el contacto existente tiene email vacío o ficticio (`@email.com`), se actualiza con el email real de la demo (nunca sobreescribe un email real distinto).
@@ -98,6 +100,6 @@ Motor configurable que detecta eventos (por `eventName` en el body de un único 
 - Processing is async — webhooks return 202 immediately; agents run via `setImmediate`
 - Agents require `OPENAI_API_KEY` — without it, agents won't start (BaseAgent throws)
 - Multimedia (audio/images) is processed via Whisper-1 and GPT-4o Vision; only client messages are processed
-- Channel 23 has special Nutridor priority logic that blocks PreVenta when active
+- Channel 78 (iChef Marty Wpp) has special Nutridor priority logic that blocks PreVenta when active
 - Business rules are enforced in 3 layers: AI prompts → field-protection.service.js → CRM sync validation
 - Check `docs/AI_AGENTS_SYSTEM.md` for complete architecture, flows, and debugging

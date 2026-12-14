@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runPipeline } from '../../controllers/notebooklmController.js';
+import { INBOXES } from '../config/inboxes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -11,11 +12,11 @@ const EXPORTS_DIR = path.resolve(__dirname, '..', '..', 'exports');
 const LOG_FILE = path.join(EXPORTS_DIR, 'generation-log.json');
 
 const TEAMS = [
-    { key: 'ventas',    label: 'Ventas iChef',     inboxes: [1, 12, 13, 14, 15, 23, 33, 34, 46, 48] },
+    { key: 'ventas',    label: 'Ventas iChef',     inboxes: [1, 12, 13, 14, 15, INBOXES.MARTY_WPP, 33, INBOXES.CENTER_WPP, 46, INBOXES.COMERCIAL_WPP] },
     { key: 'preventa',  label: 'Pre-Ventas iChef', inboxes: [20] },
     { key: 'postventa', label: 'Post-Venta iChef', inboxes: [13, 14, 15, 38, 41] },
     { key: 'portal',    label: 'Portal iChef',     inboxes: [13, 14, 15] },
-    { key: 'todos',     label: 'Todos los Canales', inboxes: [1, 12, 13, 14, 15, 20, 23, 33, 34, 38, 41, 46, 48] },
+    { key: 'todos',     label: 'Todos los Canales', inboxes: [1, 12, 13, 14, 15, 20, INBOXES.MARTY_WPP, 33, INBOXES.CENTER_WPP, 38, 41, 46, INBOXES.COMERCIAL_WPP] },
 ];
 
 function loadLog() {

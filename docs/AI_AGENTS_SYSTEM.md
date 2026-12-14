@@ -12,8 +12,8 @@ El sistema de agentes IA analiza e interviene en conversaciones de Chatwoot en t
 
 | Agente | Tipo de Intervención | Activación | Canales |
 |--------|---------------------|------------|---------|
-| **Nutridor** | Mensajes públicos al cliente | Trigger: mensaje del bot pre-atendedor | 23 (con prioridad exclusiva) |
-| **Pre-Venta** | Notas internas (labels) con datos capturados | Mensaje #1 del cliente, luego cada 5 | 23, 33, 1, 20, 34, 46, 12, 45, 54 |
+| **Nutridor** | Mensajes públicos al cliente | Trigger: mensaje del bot pre-atendedor | 78 (con prioridad exclusiva) |
+| **Pre-Venta** | Notas internas (labels) con datos capturados | Mensaje #1 del cliente, luego cada 5 | 78, 33, 1, 20, 76, 46, 12, 77, 54 |
 | **Post-Venta** | Notas internas (labels) con diagnóstico | Mensaje #1 del cliente, luego cada 5 | 41, 38 |
 | **Resumen** | Análisis completo post-cierre + CRM sync | Conversación pasa a `resolved` | Todos (según contexto) |
 
@@ -156,13 +156,13 @@ backend/src/
 ```
 Chatwoot envía webhook → message.controller.js
   │
-  ├── Filtra solo mensajes entrantes (message_type === 0) y mensajes trigger en canal 23
+  ├── Filtra solo mensajes entrantes (message_type === 0) y mensajes trigger en canal iChef Marty Wpp (78)
   │
   └── AgentOrchestratorService.processWebhookEvent('message_created', payload)
        │
        ├── 1. Determina inbox_id del payload
        ├── 2. CHANNEL_TO_AGENT[inboxId] → agentType
-       ├── 3. **Canal 23 (especial):** Verifica prioridad de Nutridor
+       ├── 3. **Canal iChef Marty Wpp, 78 (especial):** Verifica prioridad de Nutridor
        │      ├── Si Nutridor está activo o debe activarse → ejecuta Nutridor, bloquea PreVenta
        │      └── Si no → deja pasar a PreVenta
        ├── 4. Verifica EXCLUDED_CONTACT_IDS (conversaciones internas)
@@ -206,12 +206,12 @@ Chatwoot envía webhook → webhook.controller.js
 
 **Propósito:** Conversar directamente con el cliente para capturar información mientras espera a un agente humano. También actúa como consultor comercial respondiendo preguntas sobre iChef.
 
-**Canal:** 23 (iChef Marty Wpp)
+**Canal:** 78 (iChef Marty Wpp; antes 23)
 
 **Mecanismo de activación:**
 - El bot pre-atendedor de Chatwoot envía el mensaje trigger: *"Como no ingresaste ninguna opción te derivamos con un asesor humano para una mejor atención."*
-- El webhook `message_created` detecta este mensaje en el canal 23 y el orquestador activa al Nutridor.
-- **Prioridad:** El canal 23 tiene lógica especial: si el Nutridor debe activarse o ya está activo, **bloquea** al agente de PreVenta.
+- El webhook `message_created` detecta este mensaje en el canal iChef Marty Wpp (78) y el orquestador activa al Nutridor.
+- **Prioridad:** El canal iChef Marty Wpp (78) tiene lógica especial: si el Nutridor debe activarse o ya está activo, **bloquea** al agente de PreVenta.
 
 **Comportamiento:**
 - **Doble rol balanceado:** captura de información + consultoría comercial.
@@ -231,7 +231,7 @@ Chatwoot envía webhook → webhook.controller.js
 
 **Propósito:** Actuar como copiloto del agente humano de ventas. **Estado actual:** las sugerencias de respuesta (respuesta sugerida, interés, señales de compra, acción comercial) están **deshabilitadas** (`SUGGESTIONS_ENABLED = false`). La nota se limita a los **datos capturados** y los **cambios en CRM**, y es **silenciosa** si no hay datos nuevos ni cambios.
 
-**Canales (9):** 23, 33, 1, 20, 34, 46, 12, 45, 54 (54 = ichefuy Instagram)
+**Canales (9):** 78, 33, 1, 20, 76, 46, 12, 77, 54 (54 = ichefuy Instagram)
 
 **Triggers:** Mensaje inicial del cliente (#1) y luego cada 5 mensajes del cliente.
 
@@ -381,18 +381,20 @@ NUTRIDOR_ENABLED=true
 
 ## 8. Canales y Mapeo
 
+> Los IDs de inbox de los WhatsApp (76, 77, 78) se configuran en `src/config/inboxes.js` (variables `CHATWOOT_INBOX_*`). Antes eran 34, 45/48 y 23.
+
 ### Pre-Venta (9 canales)
 
 | ID | Nombre |
 |----|--------|
-| 23 | iChef Marty Wpp (Nutridor tiene prioridad) |
+| 78 | iChef Marty Wpp (Nutridor tiene prioridad) |
 | 33 | Correo Marty MKT-RD |
 | 1 | Correo Marty |
 | 20 | Pre-Venta SDR |
-| 34 | iChef Center Wpp |
+| 76 | iChef Center Wpp |
 | 46 | iChef MKT Wpp |
 | 12 | Correo Comercial |
-| 45 | iChef Comercial Wpp |
+| 77 | iChef Comercial Wpp |
 | 54 | ichefuy (Instagram) |
 
 ### Post-Venta (2 canales)
@@ -406,7 +408,7 @@ NUTRIDOR_ENABLED=true
 
 | ID | Nombre |
 |----|--------|
-| 23 | iChef Marty Wpp |
+| 78 | iChef Marty Wpp |
 
 ### Contactos excluidos
 
@@ -454,7 +456,7 @@ El sistema produce logs detallados con emojis para trazabilidad:
 
 ```
 🎯 Orquestador - Procesando evento: message_created
-🤖 Agente determinado: pre-venta para inbox 23
+🤖 Agente determinado: pre-venta para inbox 78
 📦 Construyendo contexto para conversación 12345...
 🖼️  Procesando multimedia en mensajes...
 🤖 Ejecutando agente pre-venta en conversación 12345
@@ -508,7 +510,7 @@ $body = @{
     event = "message_created"
     message_type = 0
     content = "Hola, quiero info"
-    conversation = @{ id = 12345; inbox_id = 23 }
+    conversation = @{ id = 12345; inbox_id = 78 }
 } | ConvertTo-Json
 Invoke-RestMethod -Uri "http://localhost:4001/api/v2/webhooks/chatwoot/message-created" -Method Post -Body $body -ContentType "application/json"
 ```
