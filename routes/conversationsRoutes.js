@@ -5,7 +5,7 @@ import { OnNewContact, GetContactRD, UpdateContactRD, RegisterContact, GetFunnel
 import { GetOpportunityRD, UpdateOpportunityStage, CreateOpportunity, GetPipelinesRD, GetLostReasonsRD, UpdateContactStageApi } from "../controllers/rdOpportunityController.js";
 import { MigrateOpportunity } from "../controllers/migrateOpportunityController.js";
 
-import { ObtenerReferidos, AgregarReferido, RegistrarEvento } from "../controllers/referidosController.js";
+import { ObtenerReferidos, RegistrarEvento } from "../controllers/referidosController.js";
 
 const router = express.Router();
 
@@ -28,6 +28,5 @@ router.post("/create-opportunity", CreateOpportunity); // Crear oportunidad
 router.post("/migrate/:stage", MigrateOpportunity);
 
 router.get("/referidos", ObtenerReferidos); // Obtener referidos de un contacto
-router.put("/agregar-referido", AgregarReferido); // Agregar referido a un contacto
 router.put("/register-event", RegistrarEvento); // Registrar evento en RD
 export default router;
