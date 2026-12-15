@@ -1,6 +1,6 @@
 import axios from 'axios';
 import dotenv from 'dotenv';
-import { normalizePhone } from '../utils/phone.utils.js';
+import { findChatwootContact, createChatwootContact, normalizeIdentity } from '../services/chatwoot-contact-lookup.service.js';
 import rdStationClient from '../clients/rdstation.client.js';
 import { STAGE_LABELS } from '../utils/stage-labels.utils.js';
 import { INBOXES } from '../config/inboxes.js';
@@ -47,102 +47,49 @@ const getCountryCode = (lead) => {
 };
 
 /**
- * Busca un contacto en Chatwoot: primero por email, luego por teléfono normalizado.
+ * Busca un contacto en Chatwoot por email real y teléfono normalizado
+ * (también el teléfono contenido en un email ficticio). Si email y teléfono
+ * apuntan a contactos distintos, usa el del teléfono y lo deja en el log.
  */
 const findContact = async (lead) => {
-    const rawPhone   = lead.personal_phone || lead.mobile_phone || lead.phone || null;
-    const email      = (lead.email && lead.email.includes('@')) ? lead.email : null;
-    const countryIso = getCountryCode(lead);
-    const phone      = rawPhone ? normalizePhone(rawPhone, countryIso) : null;
-
-    if (email) {
-        try {
-            const resp = await chatwoot.post('/contacts/filter', {
-                payload: [{ attribute_key: 'email', filter_operator: 'equal_to', values: [email], query_operator: null }]
-            });
-            if (resp.data.meta.count > 0) {
-                console.log(`[oportunidad] Contacto encontrado por email: ${email} (ID ${resp.data.payload[0].id})`);
-                return resp.data.payload[0];
-            }
-        } catch (err) {
-            console.warn(`[oportunidad] Error buscando por email "${email}": ${err.message}`);
-            if (err.response?.status) console.warn(`  HTTP ${err.response.status}`);
-            if (err.response?.data)   console.warn('  Detalle:', JSON.stringify(err.response.data));
-        }
-    }
-
-    if (phone) {
-        try {
-            const resp = await chatwoot.post('/contacts/filter', {
-                payload: [{ attribute_key: 'phone_number', filter_operator: 'equal_to', values: [phone], query_operator: null }]
-            });
-            if (resp.data.meta.count > 0) {
-                console.log(`[oportunidad] Contacto encontrado por teléfono: ${phone} (ID ${resp.data.payload[0].id})`);
-                return resp.data.payload[0];
-            }
-        } catch (err) {
-            console.warn(`[oportunidad] Error buscando por teléfono "${phone}": ${err.message}`);
-            if (err.response?.status) console.warn(`  HTTP ${err.response.status}`);
-            if (err.response?.data)   console.warn('  Detalle:', JSON.stringify(err.response.data));
-        }
-    }
-
-    if (!email && !phone) {
+    const { contact, matchedBy } = await findChatwootContact({
+        email: lead.email,
+        phone: lead.personal_phone || lead.mobile_phone || lead.phone || null,
+        country: getCountryCode(lead),
+        context: `oportunidad ${lead.email || lead.uuid || lead.name}`
+    });
+    if (contact) {
+        console.log(`[oportunidad] Contacto encontrado por ${matchedBy}: ID ${contact.id}`);
+    } else if (!lead.email && !(lead.personal_phone || lead.mobile_phone || lead.phone)) {
         console.log(`[oportunidad] Sin email ni teléfono para buscar: ${lead.name}`);
     }
-    return null;
+    return contact;
 };
 
 /**
- * Crea un contacto nuevo en Chatwoot.
- * Si no tiene email, genera uno ficticio a partir del teléfono.
+ * Crea un contacto nuevo en Chatwoot con el teléfono normalizado.
+ * Si no tiene email, genera uno ficticio a partir del teléfono (598XXXXXXXX@email.com).
  */
 const createContact = async (lead) => {
-    const rawPhone   = lead.personal_phone || lead.mobile_phone || lead.phone || null;
-    const countryIso = getCountryCode(lead);
-    const phone      = rawPhone ? normalizePhone(rawPhone, countryIso) : null;
-    const email = (lead.email && lead.email.includes('@'))
-        ? lead.email
-        : phone ? `${phone.replace(/\D/g, '')}@email.com` : null;
-
-    if (!email && !phone) {
-        throw new Error(`Lead sin email ni teléfono: no se puede crear en Chatwoot (nombre: ${lead.name})`);
-    }
-
-    const payload = { name: lead.name || 'Sin nombre' };
-    if (email)  payload.email        = email;
-    if (phone)  payload.phone_number = phone;
+    const identity = normalizeIdentity({
+        email: lead.email,
+        phone: lead.personal_phone || lead.mobile_phone || lead.phone || null,
+        country: getCountryCode(lead)
+    });
 
     const customAttrs = {};
     if (lead.id)      customAttrs.id      = lead.id;
     if (lead.city)    customAttrs.city    = lead.city;
     if (lead.country) customAttrs.country = lead.country;
-    if (Object.keys(customAttrs).length > 0) payload.custom_attributes = customAttrs;
 
-    console.log(`[oportunidad] Creando contacto: ${payload.name} | email=${payload.email} | phone=${payload.phone_number}`);
-    try {
-        const resp = await chatwoot.post('/contacts', payload);
-        const contact = resp.data?.payload?.contact || resp.data?.payload || resp.data;
-        if (!contact?.id) throw new Error(`Chatwoot no retornó un contacto válido: ${JSON.stringify(resp.data)}`);
-        return { ...contact, _wasCreated: true };
-    } catch (err) {
-        if (err.response?.status === 422 &&
-            err.response?.data?.message?.includes('Phone number has already been taken') &&
-            phone) {
-            const digits = phone.replace(/\D/g, '');
-            console.log(`[oportunidad] Teléfono ${phone} ya registrado, buscando contacto existente...`);
-            const search = await chatwoot.get('/contacts/search', {
-                params: { q: digits, include_contacts: true, page: 1 }
-            });
-            const matches = search.data?.payload;
-            if (matches?.length > 0) {
-                const match = matches.find(c => (c.phone_number || '').replace(/\D/g, '') === digits) || matches[0];
-                console.log(`[oportunidad] Contacto encontrado por teléfono duplicado: ID ${match.id}`);
-                return match;
-            }
-        }
-        throw err;
-    }
+    const { contact, created } = await createChatwootContact({
+        name: lead.name,
+        identity,
+        customAttributes: customAttrs,
+        generateFakeEmail: true,
+        context: `oportunidad ${lead.email || lead.uuid || lead.name}`
+    });
+    return created ? { ...contact, _wasCreated: true } : contact;
 };
 
 /**

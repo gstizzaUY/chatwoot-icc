@@ -2,6 +2,7 @@ import axios from 'axios';
 import dotenv from 'dotenv';
 import onboardingHsmStarterPack from './onboardingHsmController.js';
 import { INBOXES } from '../src/config/inboxes.js';
+import { findChatwootContact, createChatwootContact } from '../src/services/chatwoot-contact-lookup.service.js';
 
 dotenv.config();
 
@@ -285,102 +286,59 @@ const processLead = async (lead, etapa) => {
     };
     console.log(`🔍 Buscando contacto | ID: ${contactData.id} | Email: ${contactData.email} | Phone: ${contactData.phone}`);
 
-    const buildPayloadItem = (key, value) => {
-        if (!value) return null;
-        return {
-            attribute_key: key,
-            filter_operator: "equal_to",
-            values: [value],
-            query_operator: "OR"
-        };
-    };
-
-    const payload = {
-        payload: [
-            { value: contactData.id, key: 'id' },
-            { value: contactData.email, key: 'email' },
-            { value: contactData.phone, key: 'phone_number' }
-        ]
-            .map(item => buildPayloadItem(item.key, item.value))
-            .filter(Boolean)
-            .map((item, index, array) => ({
-                ...item,
-                query_operator: index === array.length - 1 ? null : "OR"
-            }))
-    };
-
-    const filterResp = await axios.post(`${chatwoot_url}/api/v1/accounts/2/contacts/filter`, payload, {
-        headers: {
-            'Content-Type': 'application/json',
-            'api_access_token': api_access_token,
-        },
-    });
-
+    // Buscar por email real y teléfono normalizado (también el de un email ficticio).
+    // Si email y teléfono apuntan a contactos distintos se usa el del teléfono
+    // y queda "DUPLICADO CHATWOOT" en el log para unirlos a mano.
+    const lookupContext = `onboarding ${etapaTag(etapaConfig)} lead ${lead.id || lead.email || lead.name}`;
     let target;
-    
-    if (filterResp.data.meta.count > 0) {
-        // Contacto encontrado
-        target = filterResp.data.payload[0];
-        console.log(`✅ Contacto encontrado en Chatwoot | Lead ID: ${lead.id} | Chatwoot ID: ${target.id} | Nombre: ${target.name}`);
-    } else {
-        // Contacto NO encontrado - crear nuevo contacto
-        console.log(`⚠️ Contacto no encontrado en Chatwoot | Lead ID: ${lead.id} | Creando nuevo contacto...`);
-        
-        // Preparar datos para crear el contacto
-        const newContactPayload = {
-            name: contactData.name
+    let identity;
+    let contactWasCreated = false;
+
+    try {
+        const found = await findChatwootContact({
+            email: contactData.email,
+            phone: contactData.phone,
+            legacyId: contactData.id,
+            context: lookupContext
+        });
+        target = found.contact;
+        identity = found.identity;
+
+        if (target) {
+            console.log(`✅ Contacto encontrado en Chatwoot (${found.matchedBy}) | Lead ID: ${lead.id} | Chatwoot ID: ${target.id} | Nombre: ${target.name}`);
+        } else {
+            console.log(`⚠️ Contacto no encontrado en Chatwoot | Lead ID: ${lead.id} | Creando nuevo contacto...`);
+
+            const customAttrs = {};
+            if (lead.id) customAttrs.id = lead.id;
+            if (lead.cedula) customAttrs.cedula = lead.cedula;
+            if (lead.rut) customAttrs.rut = lead.rut;
+            if (lead.city) customAttrs.city = lead.city;
+            if (lead.country) customAttrs.country = lead.country;
+
+            const result = await createChatwootContact({
+                name: contactData.name,
+                identity,
+                customAttributes: customAttrs,
+                context: lookupContext
+            });
+            target = result.contact;
+            contactWasCreated = result.created;
+            console.log(`✅ Contacto ${result.created ? 'creado' : 'existente'} en Chatwoot | Lead ID: ${lead.id} | Chatwoot ID: ${target.id} | Nombre: ${target.name}`);
+        }
+    } catch (createError) {
+        console.error(`❌ Error al buscar/crear contacto en Chatwoot | Lead ID: ${lead.id}:`, createError.message);
+        if (createError.response?.data) {
+            console.error('📋 Detalles del error:', JSON.stringify(createError.response.data, null, 2));
+        }
+        return {
+            success: false,
+            leadId: lead.id,
+            leadName: lead.name,
+            etapa: etapaTag(etapaConfig),
+            etapaName: etapaConfig.name,
+            message: `Error al crear contacto: ${createError.message}`
         };
-        
-        // Agregar email si es válido
-        if (contactData.email && contactData.email.includes('@')) {
-            newContactPayload.email = contactData.email;
-        }
-        
-        // Agregar teléfono si existe
-        if (contactData.phone) {
-            newContactPayload.phone_number = contactData.phone;
-        }
-        
-        // Agregar custom attributes si existen
-        const customAttrs = {};
-        if (lead.id) customAttrs.id = lead.id;
-        if (lead.cedula) customAttrs.cedula = lead.cedula;
-        if (lead.rut) customAttrs.rut = lead.rut;
-        if (lead.city) customAttrs.city = lead.city;
-        if (lead.country) customAttrs.country = lead.country;
-        
-        if (Object.keys(customAttrs).length > 0) {
-            newContactPayload.custom_attributes = customAttrs;
-        }
-        
-        try {
-            const createContactResp = await axios.post(
-                `${chatwoot_url}/api/v1/accounts/2/contacts`,
-                newContactPayload,
-                {
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'api_access_token': api_access_token,
-                    },
-                }
-            );
-            
-            target = createContactResp.data.payload;
-            console.log(`✅ Contacto creado en Chatwoot | Lead ID: ${lead.id} | Chatwoot ID: ${target.id} | Nombre: ${target.name}`);
-        } catch (createError) {
-            console.error(`❌ Error al crear contacto en Chatwoot | Lead ID: ${lead.id}:`, createError.message);
-            if (createError.response?.data) {
-                console.error('📋 Detalles del error:', JSON.stringify(createError.response.data, null, 2));
-            }
-            return {
-                success: false,
-                leadId: lead.id,
-                leadName: lead.name,
-                etapa: etapaTag(etapaConfig),
-                etapaName: etapaConfig.name,
-                message: `Error al crear contacto: ${createError.message}`
-            };
-        }
     }
 
     let primaryConversationId = null;
@@ -452,7 +410,7 @@ const processLead = async (lead, etapa) => {
         leadName: lead.name,
         conversationId: primaryConversationId,
         contactId: target.id,
-        wasCreated: filterResp.data.meta.count === 0,
+        wasCreated: contactWasCreated,
         etapa: etapaTag(etapaConfig),
         etapaName: etapaConfig.name,
         secondaryConversationId: secondaryResult?.conversationId || null,
