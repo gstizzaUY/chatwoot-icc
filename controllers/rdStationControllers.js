@@ -4,6 +4,8 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { openDemoConversation } from '../src/services/demo-conversation.service.js';
+import { generateEmailFromPhone as generateFakeEmail } from '../src/utils/email.utils.js';
+import { resolveContactEmail } from '../src/services/contact-identity.service.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -197,10 +199,7 @@ const isValidPhone = (phone) => {
  * @param {string} phone - Número de teléfono
  * @returns {string} - Email generado en formato <numero>@email.com
  */
-const generateEmailFromPhone = (phone) => {
-    const cleanPhone = phone.replace(/\D/g, '');
-    return `${cleanPhone}@email.com`;
-};
+const generateEmailFromPhone = (phone) => generateFakeEmail(phone);
 
 /**
  * Limpia un email removiendo espacios al final y otros caracteres problemáticos
@@ -2136,7 +2135,8 @@ const registrarDemo = async (req, res) => {
 
             // Si hay teléfono, generar email ficticio
             if (isValidPhone(contactData.phone)) {
-                emailToUse = generateEmailFromPhone(contactData.phone);
+                emailToUse = (await resolveContactEmail({ phone: contactData.phone, writeBack: false, context: 'registro-demo' })).email
+                    || generateEmailFromPhone(contactData.phone);
                 contactData.email = emailToUse;
                 console.log(`🔄 Email generado desde teléfono: ${emailToUse}`);
             } else {
@@ -3006,7 +3006,8 @@ const leadPopupTonga = async (req, res) => {
         if (!isValidEmail(emailToUse)) {
             console.log(`⚠️ Email inválido: ${emailToUse}, intentando generar desde teléfono`);
             if (isValidPhone(celular)) {
-                emailToUse = generateEmailFromPhone(celular);
+                emailToUse = (await resolveContactEmail({ phone: celular, writeBack: false, context: 'rd-station' })).email
+                    || generateEmailFromPhone(celular);
             } else {
                 return res.status(400).json({
                     success: false,

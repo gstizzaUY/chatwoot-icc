@@ -1,6 +1,7 @@
 import axios from 'axios';
 import dotenv from 'dotenv';
 import { normalizePhone } from '../utils/phone.utils.js';
+import { resolveContactEmail } from '../services/contact-identity.service.js';
 
 dotenv.config();
 
@@ -122,7 +123,7 @@ const createContact = async (lead) => {
     const phone      = rawPhone ? normalizePhone(rawPhone, countryIso) : null;
     const email = (lead.email && lead.email.includes('@'))
         ? lead.email
-        : phone ? `${phone.replace(/\D/g, '')}@email.com` : null;
+        : phone ? (await resolveContactEmail({ phone, writeBack: false, context: 'comunidad-lovers' })).email : null;
 
     if (!email && !phone) {
         throw new Error(`Lead sin email ni teléfono: no se puede crear en Chatwoot (nombre: ${lead.name})`);
@@ -326,7 +327,7 @@ const solicitudAccesoComunidad = async (req, res) => {
 
                 if (needsUpdate) {
                     const email = contact.email ||
-                        `${(lead.personal_phone || lead.mobile_phone || lead.phone || '').replace(/\D/g, '')}@email.com`;
+                        (await resolveContactEmail({ phone: lead.personal_phone || lead.mobile_phone || lead.phone, writeBack: false, context: 'comunidad-lovers' })).email;
 
                     let chatwootUpdated = false;
                     let rdUpdated = false;

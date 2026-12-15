@@ -2,6 +2,7 @@ import chatwootClient from '../clients/chatwoot.client.js';
 import { INBOXES } from '../config/inboxes.js';
 import { normalizePhone } from '../utils/phone.utils.js';
 import { generateEmailFromPhone, isFakeEmail, isValidEmail } from '../utils/email.utils.js';
+import { resolveContactEmail } from './contact-identity.service.js';
 
 /**
  * Servicio de conversación de seguimiento para demos agendadas.
@@ -205,7 +206,9 @@ export const openDemoConversation = async ({ email, phone, name, demo = {} }) =>
 
     // 2. Crear el contacto si no existe
     if (!contact) {
-        const contactEmail = email || generateEmailFromPhone(normalizedPhone);
+        const contactEmail = email
+            || (await resolveContactEmail({ phone: normalizedPhone, writeBack: false, context: 'demo' })).email
+            || generateEmailFromPhone(normalizedPhone);
         contact = await createContact({ name, email: contactEmail, phone: normalizedPhone });
         console.log(`[demo-conversation] Contacto creado: ID ${contact.id}`);
     } else {

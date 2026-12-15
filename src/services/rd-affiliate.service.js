@@ -3,6 +3,7 @@ import dotenv from 'dotenv';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import rdStationClient from '../clients/rdstation.client.js';
+import { resolveContactEmail } from './contact-identity.service.js';
 
 dotenv.config();
 
@@ -86,12 +87,13 @@ export async function findCrmContactByEmail(email) {
  * que RD Marketing para contactos sin email.
  */
 export async function findCrmContactByPhone(phone) {
-    const digits = String(phone || '').replace(/\D/g, '');
-    if (!digits) {
+    if (!String(phone || '').replace(/\D/g, '')) {
         return null;
     }
 
-    return findCrmContactByEmail(`${digits}@email.com`);
+    // Email de un contacto de RD con ese teléfono (real si existe) o el ficticio estándar
+    const { email } = await resolveContactEmail({ phone: String(phone), writeBack: false, context: 'rd-affiliate' });
+    return email ? findCrmContactByEmail(email) : null;
 }
 
 /**

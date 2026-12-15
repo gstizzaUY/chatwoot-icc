@@ -1,5 +1,6 @@
 import axios from "axios";
 import dotenv, { parse } from "dotenv";
+import { resolveContactEmail } from '../src/services/contact-identity.service.js';
 
 dotenv.config();
 
@@ -44,9 +45,6 @@ async function GetCRMContact(email) {
 	return null;
 }
 
-function GenerateContactId(phone) {
-	return `${phone.replace(/\D/g, "")}@email.com`;
-}
 
 async function CreateCRMContact(name, phone, email) {
 	const body = {
@@ -167,7 +165,7 @@ async function ProcessOpportunity(stage, opportunityData) {
 			console.error("Contacto sin email ni teléfono válido");
 			return;
 		}
-		email = GenerateContactId(phone);
+		email = (await resolveContactEmail({ phone, writeBack: false, context: "migrate-opportunity" })).email;
 	}
 
 	var contact_mkt = null;

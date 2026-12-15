@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import { generateEmailFromPhone } from './email.utils.js';
 dotenv.config();
 import axios from "axios";
 import chatwootClient from "../clients/chatwoot.client.js";
@@ -131,8 +132,7 @@ export function logLabelChange(conversationId, currentLabels, newLabels) {
 
 // Genera el email con el que RD registra contactos sin email (phone@email.com)
 function generateContactId(phone) {
-	if (!phone) return null;
-	return `${String(phone).replace(/\D/g, "")}@email.com`;
+	return generateEmailFromPhone(phone);
 }
 
 /**

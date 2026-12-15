@@ -1,6 +1,7 @@
 import chatwootClient from '../clients/chatwoot.client.js';
 import { normalizePhone } from '../utils/phone.utils.js';
 import { generateEmailFromPhone, isFakeEmail, isValidEmail } from '../utils/email.utils.js';
+import { resolveContactEmail } from './contact-identity.service.js';
 
 /**
  * Servicio: registro del contacto del Portal de Recetas en Chatwoot.
@@ -143,7 +144,9 @@ export const ensurePortalChatwootContact = async ({ name, email, phone, username
 
         // 2. Crear si no existe (con fallback ante teléfono duplicado)
         if (!contact) {
-            const contactEmail = email || generateEmailFromPhone(normalizedPhone);
+            const contactEmail = email
+                || (await resolveContactEmail({ phone: normalizedPhone, writeBack: false, context: 'portal-contact' })).email
+                || generateEmailFromPhone(normalizedPhone);
             const result = await createContact({ name, email: contactEmail, phone: normalizedPhone, serial, username });
             contact = result.contact;
             created = result.created;

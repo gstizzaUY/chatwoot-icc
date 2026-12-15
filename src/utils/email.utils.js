@@ -2,6 +2,8 @@
  * Utilidades para generación y validación de emails
  */
 
+import { normalizePhone } from './phone.utils.js';
+
 /**
  * Genera un email ficticio basado en el número de teléfono
  * Usado cuando el contacto no tiene email en Chatwoot (campo obligatorio en RD Station)
@@ -15,10 +17,15 @@
  * generateEmailFromPhone('099 123 456', 'ichef.com.uy') // '59899123456@ichef.com.uy'
  */
 export function generateEmailFromPhone(phone, domain = 'email.com') {
-    if (!phone || typeof phone !== 'string') return null;
-    const cleanPhone = phone.replace(/\D/g, '');
+    if (phone === null || phone === undefined) return null;
+    const raw = String(phone);
+    const cleanPhone = raw.replace(/\D/g, '');
     if (!cleanPhone || cleanPhone.length < 7) return null;
-    return `${cleanPhone}@${domain}`;
+    // Siempre el mismo formato para la misma persona: 099 123 456, +598 99 123 456
+    // y 59899123456 dan 59899123456@email.com (antes '099…' daba otro contacto en RD)
+    const e164 = normalizePhone(raw);
+    const digits = e164 ? e164.replace(/\D/g, '') : cleanPhone;
+    return `${digits}@${domain}`;
 }
 
 /**

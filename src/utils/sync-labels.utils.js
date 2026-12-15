@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import { generateEmailFromPhone } from './email.utils.js';
 dotenv.config();
 import chatwootClient from "../clients/chatwoot.client.js";
 import {
@@ -46,7 +47,7 @@ export async function resolveConversationStageLabels(contact, source = LABEL_SOU
 
 	if (source === "lifecycle") {
 		// Delegar al repintado desde funnel de RD (mismo mecanismo que webhook/Resumen)
-		const rdEmail = email || (phone ? String(phone).replace(/\D/g, "") + "@email.com" : null);
+		const rdEmail = email || generateEmailFromPhone(phone);
 		const funnel = rdEmail ? await getContactFunnel(rdEmail) : null;
 		if (!funnel) {
 			return { stageLabels: null, refreshFn: null };

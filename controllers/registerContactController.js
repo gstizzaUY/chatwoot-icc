@@ -2,6 +2,7 @@ import axios from "axios";
 import dotenv from "dotenv";
 import { ensurePortalChatwootContact } from "../src/services/portal-contact.service.js";
 import { registerLoverAffiliate } from "../src/services/affiliate.service.js";
+import { resolveContactEmail } from "../src/services/contact-identity.service.js";
 
 dotenv.config();
 
@@ -143,9 +144,14 @@ async function UpdateAccessToken() {
 	}
 }
 
-function GenerateContactId(phone) {
+// Email con el que se identifica el contacto en RD cuando no trae email:
+// primero busca en RD por teléfono (contacto existente con email real o ficticio);
+// si no hay, arma el ficticio estándar 598XXXXXXXX@email.com.
+async function ContactIdFor(email, phone) {
+	if (email) return email;
 	if (!phone) return null;
-	return `${phone.replace(/\D/g, "")}@email.com`;
+	const resolved = await resolveContactEmail({ phone, writeBack: false, context: "register-contact" });
+	return resolved.email;
 }
 
 async function SendEvent(email, event_name) {
@@ -182,7 +188,7 @@ async function GetContact(email) {
 async function CreateContact(contact) {
 	const contactData = {
 		name: contact.name,
-		email: contact.email || GenerateContactId(contact.phone),
+		email: await ContactIdFor(contact.email, contact.phone),
 		mobile_phone: contact.phone.replace(/\D/g, ""),
 		cf_nickname: contact.username,
 		cf_id_equipo: contact.serial,
@@ -232,7 +238,7 @@ async function CreateIfNew(contact, do_update) {
 			return;
 		}
 	} else {
-		const id = GenerateContactId(contact.phone);
+		const id = await ContactIdFor(null, contact.phone);
 		const existing_contact = await GetContact(id);
 		if (existing_contact) {
 			if (do_update) {
@@ -264,7 +270,8 @@ async function FetchContact(phone, email) {
 		const contact = await GetContact(email);
 		if (contact) return contact;
 	}
-	const id = GenerateContactId(phone);
+	const id = await ContactIdFor(null, phone);
+	if (!id) return null;
 	const contact = await GetContact(id);
 	if (contact) return contact;
 	return null;
@@ -299,7 +306,7 @@ async function OnNewContact(req, res) {
 		console.log("[contact_created]", contact);
 		await HandleNewContact(contact, false);
 
-		const contact_id = contact.email || GenerateContactId(contact.phone);
+		const contact_id = await ContactIdFor(contact.email, contact.phone);
 		try {
 			await SendEvent(contact_id, "chatwoot-contacto-nuevo");
 		} catch (error) {
@@ -318,7 +325,7 @@ async function RegisterContact(req, res) {
 	const contact = req.body;
 	await HandleNewContact(contact, true);
 
-	const contact_id = contact.email || GenerateContactId(contact.phone);
+	const contact_id = await ContactIdFor(contact.email, contact.phone);
 	try {
 		await SendEvent(contact_id, "registro-portal");
 	} catch (error) {
@@ -359,7 +366,7 @@ async function RegisterContact(req, res) {
 }
 
 async function GetFunnel(email, phone) {
-	const id = email || GenerateContactId(phone);
+	const id = await ContactIdFor(email, phone);
 	try {
 		const response = await rdstation.get(`/platform/contacts/email:${encodeURIComponent(id)}/funnels/default`);
 		return response.data;
@@ -460,7 +467,7 @@ async function crmStageName(stageId) {
 const CRM_PIPELINE_NAME = "Agendamiento demo";
 
 async function FetchCrmTimeline(email, phone) {
-	const contact = await GetCrmContactByEmail(email || GenerateContactId(phone));
+	const contact = await GetCrmContactByEmail(await ContactIdFor(email, phone));
 	if (!contact || !Array.isArray(contact.deals)) return [];
 	const events = [];
 	for (const dealRef of contact.deals) {
@@ -721,7 +728,7 @@ async function syncRdContactToChatwoot(email, rdContactData) {
 
 async function UpdateContactRD(req, res) {
 	const contact = req.body;
-	const email = contact.email || GenerateContactId(contact.phone || contact.mobile_phone);
+	const email = await ContactIdFor(contact.email, contact.phone || contact.mobile_phone);
 	// Quitar identificadores usados para resolver el contacto (email/phone) y
 	// limpiar el payload con whitelist de campos reales de la cuenta RD.
 	const contactData = await sanitizeContactPayload(

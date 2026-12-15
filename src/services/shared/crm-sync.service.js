@@ -5,6 +5,7 @@ import { generateEmailFromPhone, isValidEmail } from '../../utils/email.utils.js
 import { normalizePhone } from '../../utils/phone.utils.js';
 import fieldProtectionService, { getStageLevel } from './field-protection.service.js';
 import contactWriteGuard from './contact-write-guard.service.js';
+import { resolveContactEmail } from '../contact-identity.service.js';
 
 /**
  * Servicio centralizado de sincronización CRM
@@ -194,7 +195,8 @@ class CRMSyncService {
                 if (hasValidEmail) {
                     rdData.email = extractedInfo.email;
                 } else if (chatwootContact.phone_number) {
-                    generatedEmail = generateEmailFromPhone(chatwootContact.phone_number);
+                    generatedEmail = (await resolveContactEmail({ phone: chatwootContact.phone_number, writeBack: false, context: `crm-sync contacto ${chatwootContact.id}` })).email
+                        || generateEmailFromPhone(chatwootContact.phone_number);
                     rdData.email = generatedEmail;
                 } else {
                     const instagramSourceId = _getInstagramSourceId(chatwootContact);

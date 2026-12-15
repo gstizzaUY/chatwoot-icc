@@ -3,6 +3,7 @@ import dotenv from "dotenv";
 import rdStationClient from "../src/clients/rdstation.client.js";
 import chatwootClient from "../src/clients/chatwoot.client.js";
 import { applyStageLabelsToConversation, resolveStageLabels } from "../src/utils/stage-labels.utils.js";
+import { resolveContactEmail } from '../src/services/contact-identity.service.js';
 
 dotenv.config();
 
@@ -19,11 +20,6 @@ const rdstation = axios.create({
 	}
 });
 
-function GenerateContactId(phone) {
-	if (!phone) return null;
-	return `${phone.replace(/\D/g, "")}@email.com`;
-}
-
 async function GetContactCRM(phone, email) {
 	try {
 		if (email) {
@@ -35,7 +31,9 @@ async function GetContactCRM(phone, email) {
 				return contacts.find(c => (c.deals || []).length > 0) || contacts[0];
 			}
 		}
-		const email2 = GenerateContactId(phone);
+		if (!phone) return null;
+		const email2 = (await resolveContactEmail({ phone, writeBack: false, context: "rd-opportunity" })).email;
+		if (!email2) return null;
 		const filter = encodeURIComponent(`${email2}`);
 		const response = await rdstation.get(`/api/v1/contacts?email=${filter}`);
 		if (response.data.total > 0) {

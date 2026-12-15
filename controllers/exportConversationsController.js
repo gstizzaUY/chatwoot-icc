@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import crypto from 'crypto';
+import { generateEmailFromPhone } from '../src/utils/email.utils.js';
 
 dotenv.config();
 
@@ -65,8 +66,7 @@ async function updateRDStationToken() {
 }
 
 function generateContactId(phone) {
-    if (!phone) return null;
-    return `${phone.replace(/\D/g, '')}@email.com`;
+    return generateEmailFromPhone(phone);
 }
 
 async function getContactFromRDStation(email, phone) {
