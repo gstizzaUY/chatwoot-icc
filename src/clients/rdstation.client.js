@@ -101,6 +101,38 @@ class RDStationClient {
     }
 
     /**
+     * Busca un contacto de RD Marketing por teléfono (formato E164).
+     * Si hay varios contactos con ese teléfono, RD devuelve solo uno.
+     */
+    async getContactByPhone(phone) {
+        try {
+            const response = await this.client.get(
+                `/platform/contacts/phone:${encodeURIComponent(phone)}`
+            );
+            return response.data;
+        } catch (error) {
+            if (error.response?.status === 404) {
+                return null;
+            }
+            throw error;
+        }
+    }
+
+    /**
+     * Busca contactos del CRM (API v1) cuyo teléfono sea exactamente `phone`.
+     * El CRM compara el texto tal cual está guardado, así que quien llama
+     * debe probar las variantes de formato (+598…, 598…, 09…).
+     */
+    async findCrmContactsByPhone(phone) {
+        if (!this.credentials.userToken) return [];
+        const response = await axios.get(`${this.crmURL}/api/v1/contacts`, {
+            params: { token: this.credentials.userToken, phone },
+            timeout: 15000
+        });
+        return response.data?.contacts || [];
+    }
+
+    /**
      * Crea un nuevo contacto
      */
     async createContact(contactData) {
@@ -148,14 +180,31 @@ class RDStationClient {
         const newEmail = contactData.email;
         
         // Si hay email anterior diferente, buscar con ese email
-        const emailParaBuscar = previousEmail || newEmail;
-        const existing = await this.getContact(emailParaBuscar);
+        let emailParaBuscar = previousEmail || newEmail;
+        let existing = await this.getContact(emailParaBuscar);
+
+        // El email anterior ya no existe en RD: buscar con el nuevo antes de crear
+        if (!existing && previousEmail && previousEmail !== newEmail) {
+            previousEmail = null;
+            emailParaBuscar = newEmail;
+            existing = await this.getContact(newEmail);
+        }
 
         if (existing) {
             console.log(`ℹ️ Contacto existente encontrado con: ${emailParaBuscar}`);
             
             // Si el email cambió, incluirlo en el update para actualizarlo
             if (previousEmail && previousEmail !== newEmail) {
+                // Si ya existe otro contacto con el email nuevo, RD no permite
+                // renombrar: se actualiza ese contacto y el anterior queda como duplicado.
+                const target = await this.getContact(newEmail);
+                if (target) {
+                    console.warn(`⚠️ Ya existe un contacto con ${newEmail}; se actualiza ese y ${previousEmail} queda como duplicado`);
+                    const { email: _, ...updateData } = contactData;
+                    const updated = await this.updateContact(newEmail, updateData);
+                    return { contact: updated, created: false, emailUpdated: false, duplicateEmail: previousEmail };
+                }
+
                 console.log(`📧 Actualizando email: ${previousEmail} → ${newEmail}`);
                 const updated = await this.updateContact(previousEmail, contactData);
                 return { contact: updated, created: false, emailUpdated: true };

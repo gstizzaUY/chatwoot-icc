@@ -10,7 +10,8 @@ import {
     validateExtractedInfo
 } from '../utils/message-parser.utils.js';
 import { mapContactChatwootToRD } from '../mappers/contact.mapper.js';
-import { generateEmailFromPhone, isValidEmail } from '../utils/email.utils.js';
+import { generateEmailFromPhone, isValidEmail, isFakeEmail } from '../utils/email.utils.js';
+import { resolveContactEmail } from './contact-identity.service.js';
 import { normalizePhone } from '../utils/phone.utils.js';
 import { RD_CONVERSIONS } from '../constants/rdstation.constants.js';
 import { EXCLUDED_CONTACT_IDS } from '../constants/agent.constants.js';
@@ -321,44 +322,34 @@ class ConversationAnalysisService {
                 console.log(`✅ Email detectado por IA asignado al contacto: ${extractedInfo.email}`);
             }
             
-            // 9.1. Si no tiene email válido, generar uno desde el teléfono ANTES de sincronizar RD Station
-            // IMPORTANTE: Solo generar si NO se detectó un email real en la conversación
-            const hasValidEmail = (updatedContact.email && !updatedContact.email.includes('@email.com')) ||
+            // 9.1. Si no tiene email real, resolverlo ANTES de sincronizar RD Station:
+            // primero busca en RD un contacto con el mismo teléfono (evita duplicados);
+            // si no hay, reutiliza el ficticio existente o genera 598XXXXXXXX@email.com.
+            // IMPORTANTE: Solo si NO se detectó un email real en la conversación
+            const hasValidEmail = (updatedContact.email && !isFakeEmail(updatedContact.email)) ||
                                   (extractedInfo.email && isValidEmail(extractedInfo.email));
             
             if (!hasValidEmail && updatedContact.phone_number) {
-                const generatedEmail = generateEmailFromPhone(updatedContact.phone_number);
-                
-                if (generatedEmail) {
-                    try {
-                        console.log(`📧 Generando email desde teléfono (no se detectó email válido): ${generatedEmail}`);
-                        
-                        await chatwootClient.updateContact(contactId, {
-                            email: generatedEmail,
-                            custom_attributes: {
-                                ...updatedContact.custom_attributes,
-                                email: generatedEmail
-                            }
-                        });
-                        
-                        // Actualizar el objeto local
-                        updatedContact.email = generatedEmail;
-                        if (!updatedContact.custom_attributes) {
-                            updatedContact.custom_attributes = {};
-                        }
-                        updatedContact.custom_attributes.email = generatedEmail;
-                        
-                        // Agregar cambio al reporte
-                        chatwootUpdateResult.changes.push({
-                            field: 'Email',
-                            old: 'No definido',
-                            new: generatedEmail
-                        });
-                        
-                        console.log('✅ Email generado y actualizado en Chatwoot');
-                    } catch (emailUpdateError) {
-                        console.warn('⚠️  No se pudo actualizar email generado en Chatwoot:', emailUpdateError.message);
+                const previousEmail = updatedContact.email || null;
+                const resolved = await resolveContactEmail({
+                    email: updatedContact.email,
+                    phone: updatedContact.phone_number,
+                    chatwootContactId: contactId,
+                    context: `close conv ${conversationId}`
+                });
+
+                if (resolved.email && resolved.email !== previousEmail) {
+                    console.log(`📧 Email resuelto (${resolved.origin}): ${resolved.email}`);
+                    updatedContact.email = resolved.email;
+                    if (!updatedContact.custom_attributes) {
+                        updatedContact.custom_attributes = {};
                     }
+                    updatedContact.custom_attributes.email = resolved.email;
+                    chatwootUpdateResult.changes.push({
+                        field: 'Email',
+                        old: previousEmail || 'No definido',
+                        new: resolved.email
+                    });
                 }
             }
 
@@ -797,9 +788,14 @@ class ConversationAnalysisService {
                     rdData.email = extractedInfo.email;
                     console.log(`✅ Usando email detectado en conversación: ${rdData.email}`);
                 } else if (chatwootContact.phone_number) {
-                    generatedEmail = generateEmailFromPhone(chatwootContact.phone_number);
+                    const resolved = await resolveContactEmail({
+                        phone: chatwootContact.phone_number,
+                        writeBack: false, // se guarda en Chatwoot después (rdStationUpdateResult.generatedEmail)
+                        context: `sync RD contacto ${chatwootContact.id}`
+                    });
+                    generatedEmail = resolved.email;
                     rdData.email = generatedEmail;
-                    console.log(`⚠️ Email generado desde teléfono para RD Station: ${rdData.email}`);
+                    console.log(`⚠️ Email para RD Station resuelto desde teléfono (${resolved.origin}): ${rdData.email}`);
                 } else {
                     const instagramSourceId = _getInstagramSourceId(chatwootContact);
                     if (instagramSourceId) {

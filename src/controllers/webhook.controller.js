@@ -6,7 +6,7 @@ import { logResumen } from '../utils/file-logger.utils.js';
 import { RD_CONVERSIONS } from '../constants/rdstation.constants.js';
 import { EXCLUDED_CONTACT_IDS } from '../constants/agent.constants.js';
 import { getInboxChannel } from '../constants/inbox.constants.js';
-import { generateEmailFromPhone } from '../utils/email.utils.js';
+import { resolveContactEmail } from '../services/contact-identity.service.js';
 import { refreshStageLabelsForConversation } from '../utils/stage-labels.utils.js';
 
 /**
@@ -39,10 +39,12 @@ async function sendConversationOpenedEvent(webhookData, conversationId) {
             return;
         }
 
-        let email = sender.email;
-        if (!email || email === 'null') {
-            email = generateEmailFromPhone(sender.phone_number);
-        }
+        const { email } = await resolveContactEmail({
+            email: sender.email,
+            phone: sender.phone_number,
+            chatwootContactId: contactId,
+            context: `open conv ${conversationId}`
+        });
         if (!email) {
             logResumen(`⚠️ Sin email disponible para evento open de conv ${conversationId} - omitido`);
             return;

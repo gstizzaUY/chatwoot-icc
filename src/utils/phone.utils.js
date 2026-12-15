@@ -31,10 +31,18 @@ export const COUNTRY_CODES = {
  */
 export function normalizePhone(phone, country = 'UY') {
     if (!phone || typeof phone !== 'string') return null;
-    
+
     // Si ya tiene el formato E164 (empieza con +), limpiar y validar
-    if (phone.startsWith('+')) {
+    if (phone.trim().startsWith('+')) {
         const cleanPhone = phone.replace(/\D/g, '');
+        // Uruguay mal cargado con el 0 local después del código: +598 098 583 580
+        if (cleanPhone.startsWith('5980') && cleanPhone.length === 12) {
+            return `+598${cleanPhone.slice(4)}`;
+        }
+        // Celular local uruguayo con + delante: +098583580
+        if (cleanPhone.startsWith('09') && cleanPhone.length === 9) {
+            return `+598${cleanPhone.slice(1)}`;
+        }
         return cleanPhone.length >= 10 ? `+${cleanPhone}` : null;
     }
     
@@ -46,6 +54,11 @@ export function normalizePhone(phone, country = 'UY') {
     
     const countryCode = COUNTRY_CODES[country] || '598'; // Default a Uruguay
     
+    // Uruguay mal cargado con el 0 local después del código: 598 098 583 580
+    if (country === 'UY' && cleanPhone.startsWith('5980') && cleanPhone.length === 12) {
+        return `+598${cleanPhone.slice(4)}`;
+    }
+
     // Si el número ya incluye el código de país, agregarlo solo con +
     if (cleanPhone.startsWith(countryCode)) {
         return `+${cleanPhone}`;

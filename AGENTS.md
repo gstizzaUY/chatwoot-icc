@@ -51,6 +51,7 @@ Key files:
 - `src/config/inboxes.js` — **Single source of Chatwoot inbox IDs** (env: `CHATWOOT_INBOX_CENTER_WPP`=76, `CHATWOOT_INBOX_MARTY_WPP`=78, `CHATWOOT_INBOX_COMERCIAL_WPP`=77, `CHATWOOT_SELLER_OPPORTUNITIES_INBOX_ID`=68). Never hardcode inbox IDs elsewhere; validated against Chatwoot at startup (log only, `src/services/inbox-validation.service.js`)
 - `scripts/reprocess-oportunidades.js` — Re-runs `/api/v2/oportunidad/abierta` logic for given emails/RD uuids (`--dry-run` supported; reuses open conversations)
 - `src/services/shared/field-protection.service.js` — Business rules (never-downgrade, forward-only)
+- `src/services/contact-identity.service.js` — `resolveContactEmail`: email con el que se identifica un contacto en RD. Orden: email real de Chatwoot → email real de un contacto de RD (CRM v1 + Marketing) con el mismo teléfono, solo si hay uno (se guarda en Chatwoot) → ficticio existente → `598XXXXXXXX@email.com`. Evita duplicados en RD. Usado en eventos `conversation-opened` (webhook.controller) y `conversation-closed` (conversation-analysis). Logs en `logs/resumen` (teléfono con varios emails reales, email que no se pudo guardar en Chatwoot por duplicado)
 
 ## Webhook Endpoints
 | Method | Endpoint | Purpose |
