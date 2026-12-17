@@ -120,12 +120,53 @@ lead.created
   → actualiza cf_referido_por en C
   → actualiza cf_referidos en el Lover
   → envía el evento de conversión referido-portal
-  → NO crea deal
-  → NO abre conversación
+  → con AFFILIATE_CREATE_DEAL_ENABLED=true y Seller = ichefcenter:
+    crea la oportunidad (ver "Oportunidad del referido")
+  → con otro Seller: NO crea deal ni abre conversación
 ```
 
-`lead.seller_assigned`, `lead.seller_confirmed` y `lead.seller_reassigned`
-siguen en `pending_handler` hasta la Fase 4.
+## Oportunidad del referido (AFFILIATE_CREATE_DEAL_ENABLED=true)
+
+La automatización de RD Marketing **no debe crear oportunidades para los
+referidos**: las crea el hub, con todos los campos del Seller y del Lover.
+
+| Evento | Sin oportunidad abierta | Con oportunidad abierta |
+|---|---|---|
+| `lead.created` con ichefcenter | La crea | Completa sus campos |
+| `lead.created` con otro Seller | Nada (espera al admin) | Nada |
+| `lead.seller_confirmed` | La crea | Actualiza campos + nota |
+| `lead.seller_reassigned` | La crea | Actualiza campos + nota "pasó de X a Y" + aviso al Seller anterior |
+| `lead.seller_assigned` | Nada (nunca crea) | Actualiza campos + nota "pasó de X a Y" |
+
+La oportunidad nace así:
+
+- nombre `OP. Seller <nombre o usuario del Seller> - <nombre del referido>`
+  (si después cambia el Seller, el nombre se actualiza; las oportunidades que
+  no creó el hub conservan su nombre);
+- embudo Agendamiento demo, etapa Iniciar Agendamiento
+  (`AFFILIATE_DEAL_STAGE_ID`), responsable Branca (`AFFILIATE_DEAL_OWNER_ID`);
+- campaña `referidos-sellers` y los 13 campos de `data/rd-affiliate-resources.json`;
+- vinculada al contacto del CRM (buscado por email y por teléfono) o, si no
+  existe, con un contacto nuevo creado en la misma llamada;
+- nota en el CRM y contacto marcado como oportunidad en RD Marketing
+  (conserva su etapa del ciclo de vida).
+
+Conversaciones en Chatwoot:
+
+- Seller ichefcenter: conversación de ventas del inbox 76 (Melany, equipo
+  ventas, etiqueta `oportunidad`), con la misma lógica que
+  `/api/v2/oportunidad/abierta`.
+- Otro Seller: conversación en el Chatwoot del Seller + supervisión en el
+  inbox 68.
+
+Después de crear el deal, los pasos siguientes (nota, Marketing, Chatwoot) no
+marcan el evento como fallido: un reintento crearía otra oportunidad. Si la
+creación falla en `lead.created`, el evento queda procesado con
+`rd_deal_error` y la oportunidad se crea al confirmar el Seller.
+
+Con el flag en `false` se mantiene la estrategia anterior: se reutiliza el deal
+que creó RD y, si no existe, el evento queda en `pending_handler`
+(`existing_deal_not_found`).
 
 ## Archivos
 

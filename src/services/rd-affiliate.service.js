@@ -139,6 +139,89 @@ export async function createCrmDeal(dealPayload) {
     return response.data;
 }
 
+export async function getCrmContact(contactId) {
+    const response = await crmClient().get(`/contacts/${encodeURIComponent(contactId)}`);
+    return response.data;
+}
+
+function contactDealIds(contact) {
+    const fromRefs = (Array.isArray(contact?.deals) ? contact.deals : [])
+        .map((deal) => deal?.id || deal?._id);
+    const fromIds = Array.isArray(contact?.deal_ids) ? contact.deal_ids : [];
+
+    return [...new Set([...fromIds, ...fromRefs].filter(Boolean).map(String))];
+}
+
+/**
+ * Vincula un deal a un contacto existente del CRM sin perder sus otros deals
+ * (PUT /contacts/{id} con deal_ids reemplaza la lista completa).
+ * Devuelve true si después de guardar el contacto tiene el deal.
+ */
+export async function linkDealToCrmContact(contactId, dealId) {
+    const current = await getCrmContact(contactId);
+    const dealIds = [...new Set([...contactDealIds(current), String(dealId)])];
+
+    await crmClient().put(`/contacts/${encodeURIComponent(contactId)}`, {
+        deal_ids: dealIds,
+    });
+
+    const updated = await getCrmContact(contactId);
+    return contactDealIds(updated).includes(String(dealId));
+}
+
+/**
+ * Crea un deal en RD CRM (API v1).
+ *
+ * - Con `contactId`: crea el deal y lo vincula al contacto existente.
+ * - Con `newContact`: crea el deal y el contacto en la misma llamada.
+ */
+export async function createReferralCrmDeal({
+    name,
+    stageId,
+    userId,
+    campaignId,
+    customFields = [],
+    contactId = '',
+    newContact = null,
+}) {
+    const body = {
+        deal: {
+            name,
+            deal_stage_id: stageId,
+            ...(userId ? { user_id: userId } : {}),
+            ...(customFields.length > 0 ? { deal_custom_fields: customFields } : {}),
+        },
+        ...(campaignId ? { campaign: { _id: campaignId } } : {}),
+    };
+
+    if (!contactId && newContact) {
+        body.contacts = [{
+            name: newContact.name,
+            ...(newContact.email ? { emails: [{ email: newContact.email }] } : {}),
+            ...(newContact.phone ? { phones: [{ type: 'cellphone', phone: newContact.phone }] } : {}),
+        }];
+    }
+
+    const deal = await createCrmDeal(body);
+    const dealId = deal?.id || deal?._id;
+    if (!dealId) {
+        throw new Error(`RD CRM no devolvió el id del deal creado: ${JSON.stringify(deal)}`);
+    }
+
+    let linked = !contactId;
+    if (contactId) {
+        try {
+            linked = await linkDealToCrmContact(contactId, dealId);
+        } catch (error) {
+            // No relanzar: el deal ya existe y un reintento crearía otro.
+            console.error(`[rd-affiliate] No se pudo vincular el deal ${dealId} al contacto ${contactId}: ${error.message}`);
+            linked = false;
+        }
+    }
+
+    return { deal, dealId: String(dealId), linked };
+}
+
 export async function updateCrmDeal(dealId, dealPayload) {
     const response = await crmClient().put(`/deals/${encodeURIComponent(dealId)}`, dealPayload);
     return response.data;
@@ -195,6 +278,9 @@ export default {
     upsertMarketingContact,
     sendMarketingConversionEvent,
     createCrmDeal,
+    createReferralCrmDeal,
+    getCrmContact,
+    linkDealToCrmContact,
     updateCrmDeal,
     createCrmDealNote,
     mapDealCustomFields,

@@ -7,25 +7,27 @@ import {
     registerAffiliateEvent,
     markAffiliateEvent,
 } from './affiliate-event-store.service.js';
+import { syncSellerEvent } from './affiliate-program.service.js';
 import {
-    syncLeadCreatedEvent,
-    syncSellerEvent,
-} from './affiliate-program.service.js';
-import { syncAssignmentEvent } from './affiliate-opportunity.service.js';
+    syncAssignmentEvent,
+    syncLeadCreatedWithOpportunity,
+} from './affiliate-opportunity.service.js';
 
 /**
  * Handlers de negocio del programa de afiliados.
  *
  * Fase 3: Sellers y leads se sincronizan con RD Marketing y Chatwoot cuenta 2.
- * Fase 4: las asignaciones reutilizan y actualizan el deal existente.
+ * Fase 4: oportunidad del referido (ver affiliate-opportunity.service.js).
+ * Con AFFILIATE_CREATE_DEAL_ENABLED=true el hub la crea: en el alta si el
+ * Seller es ichefcenter, o al confirmar/reasignar el Seller.
  * Los eventos sin handler o sin deal disponible quedan en pending_handler.
  */
 const HANDLERS = {
     [AFFILIATE_EVENT_NAMES.SELLER_CREATED]: syncSellerEvent,
     [AFFILIATE_EVENT_NAMES.SELLER_UPDATED]: syncSellerEvent,
     [AFFILIATE_EVENT_NAMES.SELLER_LOVER_LINKED]: syncSellerEvent,
-    [AFFILIATE_EVENT_NAMES.LEAD_CREATED]: syncLeadCreatedEvent,
-    // Fase 4: reutilización/actualización de la oportunidad existente.
+    [AFFILIATE_EVENT_NAMES.LEAD_CREATED]: syncLeadCreatedWithOpportunity,
+    // Fase 4: crea o actualiza la oportunidad.
     [AFFILIATE_EVENT_NAMES.LEAD_SELLER_ASSIGNED]: syncAssignmentEvent,
     [AFFILIATE_EVENT_NAMES.LEAD_SELLER_CONFIRMED]: syncAssignmentEvent,
     [AFFILIATE_EVENT_NAMES.LEAD_SELLER_REASSIGNED]: syncAssignmentEvent,

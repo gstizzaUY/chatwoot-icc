@@ -88,6 +88,13 @@ Motor configurable que detecta eventos (por `eventName` en el body de un único 
 - **Servicio:** `src/services/demo-conversation.service.js` (`openDemoConversation`).
 - Un fallo de Chatwoot no rompe el registro del demo (responde 200 con `conversationId: null`).
 
+## Oportunidad de referidos (programa de afiliados)
+`POST /api/v2/affiliates/events` recibe los eventos del plugin WordPress `ichef-lover-leads`. Con `AFFILIATE_CREATE_DEAL_ENABLED=true` el hub crea la oportunidad del referido en RD CRM (`OP. Seller <Seller> - <referido>`, Iniciar Agendamiento, Branca, campaña `referidos-sellers`, 13 campos de Seller/Lover):
+- **Alta con Seller `ichefcenter`** (por defecto): la crea y abre la conversación de ventas del inbox 76 (Melany).
+- **Alta con otro Seller:** no crea; se crea al **confirmar** o **reasignar** el Seller desde wp-admin (Chatwoot del Seller + supervisión inbox 68).
+- **`lead.seller_assigned` nunca crea**; con oportunidad abierta actualiza el Seller y deja nota "pasó de X a Y".
+- La automatización de RD **no debe crear** oportunidades para referidos. Doc: `docs/AFFILIATE_EVENTS.md`. Servicio: `src/services/affiliate-opportunity.service.js`.
+
 ## Registro del Portal (register-contact)
 `POST /api/conversations/register-contact` (V1, `controllers/registerContactController.js`): cuando un usuario se registra en el Portal de Recetas:
 - **RD Station:** busca/crea/actualiza el contacto (por email o email ficticio del teléfono) + evento de conversión `registro-portal`. Protección anti-downgrade de `cf_tiene_ichef` (nunca pisa un "Sí" existente).

@@ -190,10 +190,10 @@ const ensureLabel = async (conversationId) => {
  * Crea una nota interna (mensaje privado) en la conversación.
  * Si el lead es un referido del portal, amplía la nota con los datos del referente.
  */
-const createInternalNote = async (conversationId, referidoInfo = null) => {
-    let content = NOTE_TEXT;
+const createInternalNote = async (conversationId, referidoInfo = null, noteText = null) => {
+    let content = noteText || NOTE_TEXT;
 
-    if (referidoInfo?.esReferido) {
+    if (!noteText && referidoInfo?.esReferido) {
         content += [
             '',
             '',
@@ -283,10 +283,14 @@ async function getReferidoPortalInfo(lead) {
  * sin crear contactos, conversaciones, etiquetas ni notas.
  *
  * @param {Object} lead - Lead con forma de RD Station ({ id, uuid, email, name, mobile_phone, ... })
- * @param {{ dryRun?: boolean }} [options]
+ * Con { noteText } usa ese texto como nota interna (en lugar de la nota de
+ * lead scoring) y no consulta el evento referido-portal en RD. Lo usa el
+ * programa de afiliados al crear la oportunidad de un referido.
+ *
+ * @param {{ dryRun?: boolean, noteText?: string }} [options]
  * @returns {Promise<Object>} Detalle del resultado (status 'ok' | 'dry-run')
  */
-export const processOportunidadLead = async (lead, { dryRun = false } = {}) => {
+export const processOportunidadLead = async (lead, { dryRun = false, noteText = null } = {}) => {
     console.log(`[oportunidad] --- Procesando${dryRun ? ' (DRY-RUN)' : ''}: ${lead.name} | email: ${lead.email} | tel: ${lead.personal_phone || lead.mobile_phone || lead.phone || 'N/A'}`);
 
     // 1. Buscar o crear contacto en Chatwoot
@@ -342,14 +346,15 @@ export const processOportunidadLead = async (lead, { dryRun = false } = {}) => {
     // etapa incompatibles, como lead_calificado.
     await ensureLabel(conversation.id);
 
-    // 5. Detectar si es un referido del portal (evento "referido-portal")
-    const referidoInfo = await getReferidoPortalInfo(lead);
+    // 5. Detectar si es un referido del portal (evento "referido-portal").
+    // Con una nota propia no hace falta: la nota ya trae los datos.
+    const referidoInfo = noteText ? { esReferido: false } : await getReferidoPortalInfo(lead);
     if (referidoInfo.esReferido) {
         console.log(`[oportunidad] Lead "${lead.name}" es un referido del portal (referente: ${referidoInfo.nombre})`);
     }
 
     // 6. Crear nota interna
-    await createInternalNote(conversation.id, referidoInfo);
+    await createInternalNote(conversation.id, referidoInfo, noteText);
     console.log(`[oportunidad] ✓ Nota interna creada en conversación ${conversation.id}`);
 
     return {
