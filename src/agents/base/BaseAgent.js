@@ -3,7 +3,7 @@ import dotenv from 'dotenv';
 import contextBuilderService from '../../services/shared/context-builder.service.js';
 import crmSyncService from '../../services/shared/crm-sync.service.js';
 import fieldProtectionService from '../../services/shared/field-protection.service.js';
-import chatwootClient from '../../clients/chatwoot.client.js';
+import chatwootClient, { MAX_LABEL_LENGTH } from '../../clients/chatwoot.client.js';
 import { refreshStageLabelsForConversation } from '../../utils/stage-labels.utils.js';
 import { syncConversationLabels } from '../../utils/sync-labels.utils.js';
 
@@ -311,7 +311,8 @@ class BaseAgent {
             .replace(/#/g, '')
             .replace(/[\u{1F300}-\u{1F9FF}]/gu, '')
             .replace(/\n/g, ' | ')
-            .substring(0, 500);
+            // Chatwoot rechaza etiquetas de más de 255 caracteres (422 Tag must exist)
+            .substring(0, MAX_LABEL_LENGTH);
     }
 
     /**

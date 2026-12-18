@@ -1,6 +1,9 @@
 import axios from 'axios';
 import dotenv from 'dotenv';
 
+/** Largo máximo de una etiqueta en Chatwoot (más largas: 422 Tag must exist). */
+export const MAX_LABEL_LENGTH = 255;
+
 dotenv.config();
 
 /**
@@ -261,7 +264,10 @@ class ChatwootClient {
      */
     async setLabels(conversationId, labels, retry = true) {
         const original = Array.isArray(labels) ? labels : [labels];
-        const clean = original.filter(l => l && String(l).trim() !== '');
+        // Chatwoot no acepta etiquetas de más de 255 caracteres: se recortan
+        const clean = original
+            .filter(l => l && String(l).trim() !== '')
+            .map(l => String(l).slice(0, MAX_LABEL_LENGTH));
 
         if (clean.length === 0 && original.length > 0) {
             console.warn(`⚠️  setLabels: etiquetas en blanco para conversación ${conversationId}, se omite`);

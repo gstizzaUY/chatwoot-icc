@@ -1,4 +1,4 @@
-import chatwootClient from '../clients/chatwoot.client.js';
+import chatwootClient, { MAX_LABEL_LENGTH } from '../clients/chatwoot.client.js';
 import rdStationClient from '../clients/rdstation.client.js';
 import aiAnalysisService from './ai-analysis.service.js';
 import multimediaProcessorService from './multimedia/multimedia-processor.service.js';
@@ -1083,7 +1083,8 @@ class ConversationAnalysisService {
                 .replace(/#/g, '')
                 .replace(/[\u{1F300}-\u{1F9FF}]/gu, '')
                 .replace(/\n/g, ' | ')
-                .substring(0, 500);
+                // Chatwoot rechaza etiquetas de más de 255 caracteres (422 Tag must exist)
+                .substring(0, MAX_LABEL_LENGTH);
 
             const conv = await chatwootClient.getConversation(conversationId);
             const currentLabels = conv?.labels || [];
