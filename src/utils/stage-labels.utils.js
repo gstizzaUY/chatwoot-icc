@@ -1,7 +1,7 @@
 import dotenv from "dotenv";
 import { generateEmailFromPhone } from './email.utils.js';
 dotenv.config();
-import axios from "axios";
+import rdStationClient from "../clients/rdstation.client.js";
 import chatwootClient from "../clients/chatwoot.client.js";
 
 // ─── Configuración de origen de etiquetas de etapa ──────────────────
@@ -59,36 +59,11 @@ export function resolveStageLabels({ cfStage, lifecycle, opportunity }, source =
 	return label ? [label] : null;
 }
 
-// ─── Funnel de RD Station (con OAuth2 auto-refresh) ─────────────────
+// ─── Funnel de RD Station (cliente compartido, token con auto-refresh) ──
 
-const RDSTATION_URL = process.env.RDSTATION_URL || "https://api.rd.services";
-
-let rdAccessToken = null;
-
-async function refreshRdToken() {
-	const response = await axios.post(`${RDSTATION_URL}/auth/token`, {
-		client_id: process.env.RDSTATION_CLIENT_ID,
-		client_secret: process.env.RDSTATION_CLIENT_SECRET,
-		refresh_token: process.env.RDSTATION_REFRESH_TOKEN
-	});
-	rdAccessToken = response.data.access_token;
-	return rdAccessToken;
-}
-
-async function rdGet(path, retry = true) {
-	if (!rdAccessToken) await refreshRdToken();
-	try {
-		const response = await axios.get(`${RDSTATION_URL}${path}`, {
-			headers: { Authorization: `Bearer ${rdAccessToken}` }
-		});
-		return response.data;
-	} catch (error) {
-		if (error.response?.status === 401 && retry) {
-			await refreshRdToken();
-			return rdGet(path, false);
-		}
-		throw error;
-	}
+async function rdGet(path) {
+	const response = await rdStationClient.marketing.get(path);
+	return response.data;
 }
 
 export async function getContactFunnel(email) {

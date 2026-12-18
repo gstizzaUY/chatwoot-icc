@@ -1,52 +1,8 @@
 import axios from 'axios';
 import dotenv from 'dotenv';
+import { normalizeUruguayanPhone } from '../src/utils/phone.utils.js';
 
 dotenv.config();
-
-/**
- * Normaliza un número de teléfono uruguayo al formato internacional
- * Misma función que en rdStationControllers.js
- */
-const normalizeUruguayanPhone = (phone) => {
-    if (!phone) return null;
-
-    // Limpiar el teléfono de todo excepto dígitos
-    let cleanPhone = phone.replace(/\D/g, '');
-
-    // Si ya tiene el código de país, validar longitud
-    if (cleanPhone.startsWith('598')) {
-        // Uruguay: +598 + 8 o 9 dígitos = 11 o 12 dígitos totales
-        if (cleanPhone.length === 11 || cleanPhone.length === 12) {
-            return cleanPhone;
-        }
-        return null; // Formato inválido
-    }
-
-    // Si es un número uruguayo sin código de país
-    // Celulares: 09X XXXXXX (9 dígitos) -> +598 9X XXXXXX
-    // Fijos: 0X XXX XXXX (9 dígitos) -> +598 X XXX XXXX
-    if (cleanPhone.length === 9 && cleanPhone.startsWith('0')) {
-        return '598' + cleanPhone.substring(1); // Quitar el 0 inicial y agregar 598
-    }
-
-    // Si tiene 8 dígitos y empieza con 9 (celular sin el 0)
-    if (cleanPhone.length === 8 && cleanPhone.startsWith('9')) {
-        return '598' + cleanPhone;
-    }
-
-    // Si tiene 8 dígitos y NO empieza con 9 (fijo sin el 0)
-    if (cleanPhone.length === 8 && !cleanPhone.startsWith('9')) {
-        return '598' + cleanPhone;
-    }
-
-    // Otros casos: intentar agregar 598 si tiene una longitud razonable
-    if (cleanPhone.length >= 8 && cleanPhone.length <= 9) {
-        return '598' + cleanPhone;
-    }
-
-    console.log(`⚠️ [Onboarding] Número de teléfono con formato no reconocido: ${phone}`);
-    return null;
-};
 
 const onboardingHsmStarterPack = async (req, res) => {
     const reqId = Math.random().toString(36).substring(7);

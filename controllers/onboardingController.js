@@ -6,10 +6,6 @@ import { findChatwootContact, createChatwootContact } from '../src/services/chat
 
 dotenv.config();
 
-const RD_STATION_CONFIG = {
-    API_BASE_URL: process.env.RDSTATION_URL
-};
-
 const chatwoot_url = process.env.CHATWOOT_URL;
 const api_access_token = process.env.API_ACCESS_TOKEN;
 

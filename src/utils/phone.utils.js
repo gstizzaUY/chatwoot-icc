@@ -88,6 +88,45 @@ export function normalizeWhatsAppNumber(phone) {
 }
 
 /**
+ * Teléfono uruguayo en dígitos, sin "+": 598XXXXXXXX (formato de WhatsApp y RD).
+ * Devuelve null si no se puede normalizar o si un número con 598 no tiene
+ * 11 o 12 dígitos.
+ *
+ * @example
+ * normalizeUruguayanPhone('099 123 456') // '59899123456'
+ * normalizeUruguayanPhone('+598 099 123 456') // '59899123456'
+ */
+export function normalizeUruguayanPhone(phone) {
+    if (phone === null || phone === undefined) return null;
+    const e164 = normalizePhone(String(phone), 'UY');
+    if (!e164) return null;
+    const digits = e164.slice(1);
+    if (digits.startsWith('598') && digits.length !== 11 && digits.length !== 12) {
+        return null;
+    }
+    return digits;
+}
+
+/**
+ * Teléfono uruguayo en los dos formatos internacionales.
+ *
+ * @example
+ * phoneToDoubleZeroFormats('+598 097 090 046')
+ * // { doubleZero: '0059897090046', plus: '+59897090046' }
+ */
+export function phoneToDoubleZeroFormats(phone) {
+    if (phone === null || phone === undefined) return null;
+    const raw = String(phone).trim();
+    // 00598… es el prefijo internacional escrito con ceros
+    const withoutZeros = raw.replace(/\D/g, '').startsWith('00')
+        ? `+${raw.replace(/\D/g, '').slice(2)}`
+        : raw;
+    const digits = normalizeUruguayanPhone(withoutZeros);
+    if (!digits) return null;
+    return { doubleZero: `00${digits}`, plus: `+${digits}` };
+}
+
+/**
  * Valida si un número de teléfono es válido
  * 
  * @param {string} phone - Número a validar

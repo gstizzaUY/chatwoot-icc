@@ -104,6 +104,8 @@ Motor configurable que detecta eventos (por `eventName` en el body de un único 
 - La respuesta se mantiene `200 "Event received"`; el estado va en headers `x-chatwoot-status` / `x-affiliate-status` y en `logs/portal.log` (fallos que requieren acción manual, ej. `existing_user_email`).
 
 ## Important Notes
+- **RD Station:** usar solo `src/clients/rdstation.client.js` (`rdStationClient.marketing` para api.rd.services con token compartido y auto-refresh; `rdStationClient.crm` para la API v1 del CRM, base `/api/v1`). No crear otros clientes axios ni renovar el token por fuera.
+- **Teléfonos:** usar solo `src/utils/phone.utils.js` (`normalizePhone` → `+598…`, `normalizeUruguayanPhone` → `598…`, `phoneToDoubleZeroFormats`, `isValidPhone`).
 - Webhook auth tokens are deprecated; use rate limiting instead
 - v2 endpoints use `/api/v2/` prefix (health at `/api/v2/health`)
 - Processing is async — webhooks return 202 immediately; agents run via `setImmediate`

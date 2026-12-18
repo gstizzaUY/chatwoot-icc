@@ -1,4 +1,3 @@
-import axios from "axios";
 import dotenv from "dotenv";
 import rdStationClient from "../src/clients/rdstation.client.js";
 import chatwootClient from "../src/clients/chatwoot.client.js";
@@ -8,24 +7,16 @@ import { createCrmDealForContact } from '../src/services/rd-affiliate.service.js
 
 dotenv.config();
 
-const RDSTATION_CRM_URL = process.env.RDSTATION_CRM_URL;
-const RDSTATION_USER_TOKEN = process.env.RDSTATION_USER_TOKEN;
-
 const DEAL_PIPELINE_NAME = "Agendamiento demo";
 
-const rdstation = axios.create({
-	baseURL: RDSTATION_CRM_URL,
-	params: { token: RDSTATION_USER_TOKEN },
-	headers: {
-		"Content-Type": "application/json"
-	}
-});
+// API v1 del CRM (base .../api/v1) desde el cliente único de RD
+const rdstation = rdStationClient.crm;
 
 async function GetContactCRM(phone, email, { throwOnError = false } = {}) {
 	try {
 		if (email) {
 			const filter = encodeURIComponent(`${email}`);
-			const response = await rdstation.get(`/api/v1/contacts?email=${filter}`);
+			const response = await rdstation.get(`/contacts?email=${filter}`);
 			if (response.data.total > 0) {
 				const contacts = response.data.contacts || [];
 				// Si hay duplicados con el mismo email, priorizar el que tiene deals (oportunidades)
@@ -36,7 +27,7 @@ async function GetContactCRM(phone, email, { throwOnError = false } = {}) {
 		const email2 = (await resolveContactEmail({ phone, writeBack: false, context: "rd-opportunity" })).email;
 		if (!email2) return null;
 		const filter = encodeURIComponent(`${email2}`);
-		const response = await rdstation.get(`/api/v1/contacts?email=${filter}`);
+		const response = await rdstation.get(`/contacts?email=${filter}`);
 		if (response.data.total > 0) {
 			const contacts = response.data.contacts || [];
 			return contacts.find(c => (c.deals || []).length > 0) || contacts[0];
@@ -56,7 +47,7 @@ async function FetchOpportunity(phone, email) {
 	for (let i = 0; i < contact.deals.length; i++) {
 		const dealId = contact.deals[i].id;
 		try {
-			const response = await rdstation.get(`/api/v1/deals/${dealId}`);
+			const response = await rdstation.get(`/deals/${dealId}`);
 			contact.deals[i] = response.data;
 		} catch (error) {
 			console.error("Error al obtener oportunidad en crm", error.message, dealId);
@@ -91,7 +82,7 @@ async function UpdateOpportunityStage(req, res) {
 	};
 
 	try {
-		const response = await rdstation.put(`/api/v1/deals/${dealId}`, body);
+		const response = await rdstation.put(`/deals/${dealId}`, body);
 		return res.status(200).json(response.data);
 	} catch (error) {
 		console.error("Error al actualizar etapa de oportunidad en crm", error.message);
@@ -198,7 +189,7 @@ async function FindOpenPipelineDeal(contact, pipeline) {
 	for (const dealRef of dealRefs) {
 		const dealId = dealRef?.id || dealRef?._id;
 		if (!dealId) continue;
-		const deal = (await rdstation.get(`/api/v1/deals/${dealId}`)).data;
+		const deal = (await rdstation.get(`/deals/${dealId}`)).data;
 		const inPipeline =
 			(pipeline?.id && deal.deal_pipeline?.id === pipeline.id) ||
 			deal.deal_pipeline?.name === DEAL_PIPELINE_NAME;
@@ -209,7 +200,7 @@ async function FindOpenPipelineDeal(contact, pipeline) {
 
 async function GetPipelinesRD(req, res) {
 	try {
-		const response = await rdstation.get("/api/v1/deal_pipelines", { params: { limit: 200 } });
+		const response = await rdstation.get("/deal_pipelines", { params: { limit: 200 } });
 		const pipelines = (response.data || [])
 			.filter(p => p.name === DEAL_PIPELINE_NAME)
 			.map(p => ({
@@ -228,7 +219,7 @@ async function GetPipelinesRD(req, res) {
 
 async function GetLostReasonsRD(req, res) {
 	try {
-		const response = await rdstation.get("/api/v1/deal_lost_reasons", { params: { limit: 200 } });
+		const response = await rdstation.get("/deal_lost_reasons", { params: { limit: 200 } });
 		const reasons = (response.data?.deal_lost_reasons || []).map(r => ({ id: r._id, name: r.name }));
 		return res.status(200).json(reasons);
 	} catch (error) {
@@ -252,7 +243,7 @@ const QUALIFICATION_MAP = {
 const CLOSE_STAGE_NAMES = ["Cerrada Ganada", "Cerrada Perdida"];
 
 async function GetAgendamientoDemoPipeline() {
-	const response = await rdstation.get("/api/v1/deal_pipelines", { params: { limit: 200 } });
+	const response = await rdstation.get("/deal_pipelines", { params: { limit: 200 } });
 	const pipeline = (response.data || []).find(p => p.name === DEAL_PIPELINE_NAME);
 	if (!pipeline) return null;
 	return {
@@ -265,7 +256,7 @@ async function GetAgendamientoDemoPipeline() {
 }
 
 async function ResolveLostReasonId(lostReasonName) {
-	const response = await rdstation.get("/api/v1/deal_lost_reasons", { params: { limit: 200 } });
+	const response = await rdstation.get("/deal_lost_reasons", { params: { limit: 200 } });
 	const reason = (response.data?.deal_lost_reasons || []).find(
 		r => r.name.toLowerCase() === String(lostReasonName).toLowerCase()
 	);
@@ -360,7 +351,7 @@ async function UpdateContactStageApi(req, res) {
 			} else {
 				const openDeals = [];
 				for (const dealRef of contact.deals) {
-					const dealRes = await rdstation.get(`/api/v1/deals/${dealRef.id}`);
+					const dealRes = await rdstation.get(`/deals/${dealRef.id}`);
 					const deal = dealRes.data;
 					// Solo deals abiertos del embudo de trabajo (Agendamiento demo)
 					const inPipeline =
@@ -395,7 +386,7 @@ async function UpdateContactStageApi(req, res) {
 								deal_lost_note: win === false ? "Oportunidad perdida" : null
 							}
 						};
-						await rdstation.put(`/api/v1/deals/${deal.id}`, body);
+						await rdstation.put(`/deals/${deal.id}`, body);
 						updatedDeals.push({ id: deal.id, stage: targetStage.name, win });
 					}
 					dealResult = { updated: true, deals: updatedDeals };

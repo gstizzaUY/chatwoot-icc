@@ -2,54 +2,12 @@ import axios from 'axios';
 import dotenv from 'dotenv';
 import { STAGE_LABELS, LABEL_DRY_RUN, logLabelChange, getStageLabelsForContact } from '../src/utils/stage-labels.utils.js';
 import { INBOXES } from '../src/config/inboxes.js';
+import { normalizePhone } from '../src/utils/phone.utils.js';
 
 dotenv.config();
 
 const chatwoot_url = process.env.CHATWOOT_URL;
 const api_access_token = process.env.API_ACCESS_TOKEN;
-
-/**
- * Convierte un número de teléfono al formato E164 requerido por Chatwoot
- * @param {string} phone - Número de teléfono
- * @param {string} country - Código de país (opcional)
- * @returns {string|null} - Número en formato E164 o null si no es válido
- */
-const formatPhoneToE164 = (phone, country = 'UY') => {
-    if (!phone || typeof phone !== 'string') return null;
-    
-    // Si ya tiene el formato E164 (empieza con +), devolverlo tal como está
-    if (phone.startsWith('+')) return phone;
-    
-    // Limpiar el número de espacios, guiones y otros caracteres
-    const cleanPhone = phone.replace(/[\s\-\(\)]/g, '');
-    
-    // Si no es un número válido, retornar null
-    if (!/^\d+$/.test(cleanPhone)) return null;
-    
-    // Mapeo de códigos de país comunes
-    const countryPrefixes = {
-        'UY': '598',
-        'AR': '54',
-        'BR': '55',
-        'CL': '56',
-        'CO': '57',
-        'PE': '51',
-        'EC': '593',
-        'BO': '591',
-        'PY': '595',
-        'VE': '58'
-    };
-    
-    const countryCode = countryPrefixes[country] || '598'; // Default a Uruguay
-    
-    // Si el número ya incluye el código de país, agregarlo solo con +
-    if (cleanPhone.startsWith(countryCode)) {
-        return `+${cleanPhone}`;
-    }
-    
-    // Si es un número local, agregar el código de país
-    return `+${countryCode}${cleanPhone}`;
-};
 
 const importContacts = async (req, res) => {
     const contact = req.body.contact;
@@ -80,7 +38,7 @@ const importContacts = async (req, res) => {
     const stageLabels = await getStageLabelsForContact({ email: contact.email, cfStage: contact.stage });
 
     // Formatear el teléfono al formato E164
-    const formattedPhone = formatPhoneToE164(contact.phoneInternational || contact.phone, contact.country);
+    const formattedPhone = normalizePhone(contact.phoneInternational || contact.phone, contact.country);
     console.log(`[importContacts] Formateo de teléfono: Original="${contact.phoneInternational || contact.phone}" -> E164="${formattedPhone}"`);
 
     const contactData = {
@@ -547,7 +505,7 @@ const createContact = async (req, res) => {
     const phoneToUse = phoneInternational || contact.phone;
     
     // Formatear el teléfono al formato E164 requerido por Chatwoot
-    const formattedPhone = formatPhoneToE164(phoneToUse, contact.country);
+    const formattedPhone = normalizePhone(phoneToUse, contact.country);
     
     console.log(`[createContact] Formateo de teléfono: Original="${phoneToUse}" -> E164="${formattedPhone}"`);
 
@@ -833,7 +791,7 @@ const updateContact = async (req, res) => {
     const phoneToUse = phoneInternational || contact.phone;
     
     // Formatear el teléfono al formato E164 requerido por Chatwoot
-    const formattedPhone = formatPhoneToE164(phoneToUse, contact.country);
+    const formattedPhone = normalizePhone(phoneToUse, contact.country);
     
     console.log(`[updateContact] Formateo de teléfono: Original="${phoneToUse}" -> E164="${formattedPhone}"`);
 

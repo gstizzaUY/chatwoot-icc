@@ -6,6 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import crypto from 'crypto';
 import { generateEmailFromPhone } from '../src/utils/email.utils.js';
+import rdStationClient from '../src/clients/rdstation.client.js';
 
 dotenv.config();
 
@@ -16,10 +17,6 @@ const chatwoot_url = process.env.CHATWOOT_URL;
 const api_access_token = process.env.API_ACCESS_TOKEN;
 const DEFAULT_ACCOUNT_ID = process.env.CHATWOOT_ACCOUNT_ID || 2;
 
-const RDSTATION_URL = process.env.RDSTATION_URL;
-const RDSTATION_CLIENT_ID = process.env.RDSTATION_CLIENT_ID;
-const RDSTATION_CLIENT_SECRET = process.env.RDSTATION_CLIENT_SECRET;
-const RDSTATION_REFRESH_TOKEN = process.env.RDSTATION_REFRESH_TOKEN;
 
 /** Crea un cliente Chatwoot para la cuenta indicada */
 export function makeChatwoot(accountId) {
@@ -29,10 +26,7 @@ export function makeChatwoot(accountId) {
     });
 }
 
-const rdstation = axios.create({
-    baseURL: RDSTATION_URL,
-    headers: { 'Content-Type': 'application/json' }
-});
+const rdstation = rdStationClient.marketing;
 
 // --- Job store en memoria ---
 const jobs = new Map();
@@ -51,15 +45,10 @@ setInterval(() => {
 
 // --- Helpers internos ---
 
+// Renueva el token compartido de RD (src/clients/rdstation.client.js)
 async function updateRDStationToken() {
     try {
-        const response = await rdstation.post('/auth/token', {
-            client_id: RDSTATION_CLIENT_ID,
-            client_secret: RDSTATION_CLIENT_SECRET,
-            refresh_token: RDSTATION_REFRESH_TOKEN
-        });
-        rdstation.defaults.headers['Authorization'] = `Bearer ${response.data.access_token}`;
-        return response.data.access_token;
+        return await rdStationClient.refreshAccessToken();
     } catch {
         return null;
     }

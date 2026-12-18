@@ -1,46 +1,23 @@
-import axios from "axios";
 import dotenv, { parse } from "dotenv";
 import { resolveContactEmail } from '../src/services/contact-identity.service.js';
+import rdStationClient from "../src/clients/rdstation.client.js";
 
 dotenv.config();
 
-const RDSTATION_CRM_URL = process.env.RDSTATION_CRM_URL;
-const RDSTATION_USER_TOKEN = process.env.RDSTATION_USER_TOKEN;
 
-const rdstation_crm = axios.create({
-	baseURL: RDSTATION_CRM_URL,
-	params: { token: RDSTATION_USER_TOKEN },
-	headers: {
-		"Content-Type": "application/json"
-	}
-});
+const rdstation_crm = rdStationClient.crm;
 
-const RDSTATION_URL = process.env.RDSTATION_URL;
-const RDSTATION_CLIENT_ID = process.env.RDSTATION_CLIENT_ID;
-const RDSTATION_CLIENT_SECRET = process.env.RDSTATION_CLIENT_SECRET;
-const RDSTATION_REFRESH_TOKEN = process.env.RDSTATION_REFRESH_TOKEN;
 
-const rdstation_mkt = axios.create({
-	baseURL: RDSTATION_URL,
-	headers: {
-		"Content-Type": "application/json"
-	}
-});
+const rdstation_mkt = rdStationClient.marketing;
 
+// Renueva el token compartido de RD (src/clients/rdstation.client.js)
 async function UpdateAccessToken() {
-	const credentials = {
-		client_id: RDSTATION_CLIENT_ID,
-		client_secret: RDSTATION_CLIENT_SECRET,
-		refresh_token: RDSTATION_REFRESH_TOKEN
-	};
-	const response = await rdstation_mkt.post("/auth/token", credentials);
-	const token = response.data.access_token;
-	rdstation_mkt.defaults.headers["Authorization"] = `Bearer ${token}`;
+	await rdStationClient.refreshAccessToken();
 }
 
 async function GetCRMContact(email) {
 	const filter = encodeURIComponent(email);
-	const response = await rdstation_crm.get(`/api/v1/contacts?email=${filter}`);
+	const response = await rdstation_crm.get(`/contacts?email=${filter}`);
 	if (response.data.total > 0) return response.data.contacts[0];
 	return null;
 }
@@ -61,7 +38,7 @@ async function CreateCRMContact(name, phone, email) {
 			}
 		]
 	};
-	const response = await rdstation_crm.post("/api/v1/contacts", body);
+	const response = await rdstation_crm.post("/contacts", body);
 	return response.data;
 }
 
@@ -88,7 +65,7 @@ async function CreateDeal(name, stage) {
 			deal_stage_id: stageInfo.stage_id
 		}
 	};
-	const response = await rdstation_crm.post("/api/v1/deals", body);
+	const response = await rdstation_crm.post("/deals", body);
 	return response.data;
 }
 
@@ -104,7 +81,7 @@ async function UpdateContactDeal(dealId, stage) {
 		},
 		deal_stage_id: stageInfo.stage_id
 	};
-	const response = await rdstation_crm.put(`/api/v1/deals/${dealId}`, body);
+	const response = await rdstation_crm.put(`/deals/${dealId}`, body);
 	return response.data;
 }
 
@@ -112,7 +89,7 @@ async function SetContactDeal(contactId, dealId) {
 	const body = {
 		deal_ids: [dealId]
 	};
-	const response = await rdstation_crm.put(`/api/v1/contacts/${contactId}`, body);
+	const response = await rdstation_crm.put(`/contacts/${contactId}`, body);
 	return response.data;
 }
 
@@ -138,7 +115,7 @@ async function CreateMKTContact(name, phone, email) {
 		personal_phone: phone,
 		cf_stage: "opportunity"
 	};
-	const response = await rdstation_crm.post("/api/v1/contacts", body);
+	const response = await rdstation_crm.post("/contacts", body);
 	return response.data;
 }
 

@@ -3,15 +3,10 @@ import dotenv from "dotenv";
 import { ensurePortalChatwootContact } from "../src/services/portal-contact.service.js";
 import { registerLoverAffiliate } from "../src/services/affiliate.service.js";
 import { resolveContactEmail } from "../src/services/contact-identity.service.js";
+import rdStationClient from "../src/clients/rdstation.client.js";
 
 dotenv.config();
 
-const RDSTATION_URL = process.env.RDSTATION_URL;
-const RDSTATION_CLIENT_ID = process.env.RDSTATION_CLIENT_ID;
-const RDSTATION_CLIENT_SECRET = process.env.RDSTATION_CLIENT_SECRET;
-const RDSTATION_REFRESH_TOKEN = process.env.RDSTATION_REFRESH_TOKEN;
-const RDSTATION_CRM_URL = process.env.RDSTATION_CRM_URL || "https://crm.rdstation.com";
-const RDSTATION_USER_TOKEN = process.env.RDSTATION_USER_TOKEN;
 
 const CHATWOOT_URL = process.env.CHATWOOT_URL || "https://contact-center.5vsa59.easypanel.host";
 const CHATWOOT_ACCOUNT_ID = process.env.CHATWOOT_ACCOUNT_ID || 2;
@@ -25,23 +20,18 @@ const chatwoot = axios.create({
 	}
 });
 
-const crmStation = axios.create({
-	baseURL: `${RDSTATION_CRM_URL}/api/v1`,
-	params: { token: RDSTATION_USER_TOKEN },
-	headers: {
-		"Content-Type": "application/json"
-	}
-});
+const crmStation = rdStationClient.crm;
 
-const rdstation = axios.create({
-	baseURL: RDSTATION_URL,
-	headers: {
-		"Content-Type": "application/json"
-	}
-});
+const rdstation = rdStationClient.marketing;
 
-function SetAccessToken(token) {
-	rdstation.defaults.headers["Authorization"] = `Bearer ${token}`;
+// Renueva el token compartido de RD (src/clients/rdstation.client.js)
+async function UpdateAccessToken() {
+	try {
+		return await rdStationClient.refreshAccessToken();
+	} catch (error) {
+		console.error("Error al actualizar token", error.message);
+		return null;
+	}
 }
 
 // ─── Campos de la cuenta RD Station (whitelist dinámica con caché) ──────
@@ -80,8 +70,7 @@ async function getRdEditableFields(retry = true) {
 	} catch (error) {
 		if (retry && error.response?.status === 401) {
 			console.log("Token vencido al obtener campos de RD - refrescando");
-			const token = await UpdateAccessToken();
-			if (token) SetAccessToken(token);
+			await UpdateAccessToken();
 			return getRdEditableFields(false);
 		}
 		console.error("Error obteniendo campos de RD Station:", error.message);
@@ -127,21 +116,6 @@ async function sanitizeContactPayload(contactData, { keepNullKeys = [] } = {}) {
 			return true;
 		})
 	);
-}
-
-async function UpdateAccessToken() {
-	const credentials = {
-		client_id: RDSTATION_CLIENT_ID,
-		client_secret: RDSTATION_CLIENT_SECRET,
-		refresh_token: RDSTATION_REFRESH_TOKEN
-	};
-	try {
-		const response = await rdstation.post("/auth/token", credentials);
-		return response.data.access_token;
-	} catch (error) {
-		console.error("Error al actualizar token", error.message);
-		return null;
-	}
 }
 
 // Email con el que se identifica el contacto en RD cuando no trae email:
@@ -258,8 +232,7 @@ async function HandleNewContact(contact, do_update) {
 	} catch (error) {
 		if (error.message === "INVALID_TOKEN") {
 			console.log("Generando nuevo token");
-			const token = await UpdateAccessToken();
-			SetAccessToken(token);
+			await UpdateAccessToken();
 			await CreateIfNew(contact, do_update);
 		}
 	}
@@ -286,8 +259,7 @@ async function GetContactRD(req, res) {
 	} catch (error) {
 		if (error.message === "INVALID_TOKEN") {
 			console.log("Generando nuevo token");
-			const token = await UpdateAccessToken();
-			SetAccessToken(token);
+			await UpdateAccessToken();
 			const contact = await FetchContact(phone, email);
 			if (contact) return res.status(200).json(contact);
 		}
@@ -312,8 +284,7 @@ async function OnNewContact(req, res) {
 		} catch (error) {
 			if (error.message === "INVALID_TOKEN") {
 				console.log("Generando nuevo token");
-				const token = await UpdateAccessToken();
-				SetAccessToken(token);
+				await UpdateAccessToken();
 				await SendEvent(contact_id, "chatwoot-contacto-nuevo");
 			}
 		}
@@ -331,8 +302,7 @@ async function RegisterContact(req, res) {
 	} catch (error) {
 		if (error.message === "INVALID_TOKEN") {
 			console.log("Generando nuevo token");
-			const token = await UpdateAccessToken();
-			SetAccessToken(token);
+			await UpdateAccessToken();
 			await SendEvent(contact_id, "registro-portal");
 		}
 	}
@@ -387,8 +357,7 @@ async function GetFunnelRD(req, res) {
 	} catch (error) {
 		if (error.message === "INVALID_TOKEN") {
 			console.log("Generando nuevo token");
-			const token = await UpdateAccessToken();
-			SetAccessToken(token);
+			await UpdateAccessToken();
 			const funnel = await GetFunnel(email, phone);
 			if (funnel) return res.status(200).json(funnel);
 		}
@@ -558,8 +527,7 @@ async function GetEventsRD(req, res) {
 	} catch (error) {
 		if (error.message === "INVALID_TOKEN") {
 			console.log("Generando nuevo token");
-			const token = await UpdateAccessToken();
-			SetAccessToken(token);
+			await UpdateAccessToken();
 			const events = await FetchEvents(email, phone);
 			if (events) return res.status(200).json(events);
 		}
@@ -744,8 +712,7 @@ async function UpdateContactRD(req, res) {
 	} catch (error) {
 		if (error.message === "INVALID_TOKEN") {
 			console.log("Generando nuevo token");
-			const token = await UpdateAccessToken();
-			SetAccessToken(token);
+			await UpdateAccessToken();
 			const updated_contact = await UpdateContactExtended(email, contactData);
 			if (updated_contact) {
 				const chatwootSync = await syncRdContactToChatwoot(email, contactData);

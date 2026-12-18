@@ -1,36 +1,16 @@
-import axios from "axios";
 import dotenv from "dotenv";
 import { resolveContactEmail } from "../src/services/contact-identity.service.js";
+import rdStationClient from "../src/clients/rdstation.client.js";
 
 dotenv.config();
 
-const RDSTATION_URL = process.env.RDSTATION_URL;
-const RDSTATION_CLIENT_ID = process.env.RDSTATION_CLIENT_ID;
-const RDSTATION_CLIENT_SECRET = process.env.RDSTATION_CLIENT_SECRET;
-const RDSTATION_REFRESH_TOKEN = process.env.RDSTATION_REFRESH_TOKEN;
 
-const rdstation = axios.create({
-	baseURL: RDSTATION_URL,
-	headers: {
-		"Content-Type": "application/json"
-	}
-});
+const rdstation = rdStationClient.marketing;
 
-function SetAccessToken(token) {
-	rdstation.defaults.headers["Authorization"] = `Bearer ${token}`;
-}
-
+// Renueva el token compartido de RD (src/clients/rdstation.client.js)
 async function UpdateAccessToken() {
-	const credentials = {
-		client_id: RDSTATION_CLIENT_ID,
-		client_secret: RDSTATION_CLIENT_SECRET,
-		refresh_token: RDSTATION_REFRESH_TOKEN
-	};
 	try {
-		const response = await rdstation.post("/auth/token", credentials);
-		//return response.data.access_token;
-		const token = response.data.access_token;
-		SetAccessToken(token);
+		await rdStationClient.refreshAccessToken();
 	} catch (error) {
 		console.error("Error al actualizar token", error.message);
 	}

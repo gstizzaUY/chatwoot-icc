@@ -6,6 +6,8 @@ import { fileURLToPath } from 'url';
 import { openDemoConversation } from '../src/services/demo-conversation.service.js';
 import { generateEmailFromPhone as generateFakeEmail } from '../src/utils/email.utils.js';
 import { resolveContactEmail } from '../src/services/contact-identity.service.js';
+import rdStationClient from '../src/clients/rdstation.client.js';
+import { isValidPhone, normalizeUruguayanPhone, phoneToDoubleZeroFormats as normalizePhoneToDoubleZero } from '../src/utils/phone.utils.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -177,21 +179,6 @@ const credentialsValid = initializeCredentials();
  */
 const isValidEmail = (email) => {
     return email && email.includes('@') && email.trim() !== '';
-};
-
-/**
- * Valida si un número de teléfono es válido (debe contener solo dígitos y tener al menos 7 caracteres)
- * @param {string} phone - Número de teléfono a validar
- * @returns {boolean} - True si el teléfono es válido, false en caso contrario
- */
-const isValidPhone = (phone) => {
-    if (!phone || phone.trim() === '') return false;
-
-    // Limpiar el teléfono de espacios, guiones y otros caracteres no numéricos excepto +
-    const cleanPhone = phone.replace(/[\s\-\(\)\+]/g, '');
-
-    // Verificar que contenga solo dígitos y tenga al menos 7 caracteres (número mínimo válido)
-    return /^\d{7,}$/.test(cleanPhone);
 };
 
 /**
@@ -656,55 +643,18 @@ const refreshAccessToken = async () => {
 
         console.log('🔄 Intentando refrescar token de acceso...');
 
-        // Construir el payload exactamente como especifica la documentación
-        const requestBody = {
-            client_id: credenciales.client_id,
-            client_secret: credenciales.client_secret,
-            refresh_token: credenciales.refresh_token,
-            grant_type: 'refresh_token' // Este campo es obligatorio según la documentación
-        };
+        console.log('🔗 Renovando token de RD Station...');
 
-        console.log('🔗 Enviando request a RD Station auth endpoint...');
-
-        const refreshResponse = await axios.post(
-            'https://api.rd.services/auth/token',
-            requestBody,
-            {
-                headers: {
-                    'accept': 'application/json',
-                    'content-type': 'application/json'
-                },
-                timeout: 15000 // 15 segundos de timeout
-            }
-        );
-
-        // Verificar que la respuesta contiene los datos esperados
-        if (!refreshResponse.data) {
-            console.error('❌ REFRESH TOKEN ERROR: Respuesta vacía del servidor');
-            return false;
-        }
-
-        const { access_token, refresh_token, expires_in } = refreshResponse.data;
+        // El token lo renueva y comparte el cliente único (src/clients/rdstation.client.js)
+        const access_token = await rdStationClient.refreshAccessToken();
 
         if (!access_token) {
-            console.error('❌ REFRESH TOKEN ERROR: No se recibió access_token en la respuesta', refreshResponse.data);
+            console.error('❌ REFRESH TOKEN ERROR: No se recibió access_token');
             return false;
         }
 
         // Actualizar las credenciales
         credenciales.access_token = access_token;
-
-        // Actualizar refresh_token si se proporciona uno nuevo
-        if (refresh_token) {
-            credenciales.refresh_token = refresh_token;
-            console.log('🔄 Refresh token actualizado');
-        }
-
-        // Log información sobre expiración si está disponible
-        if (expires_in) {
-            const expirationTime = new Date(Date.now() + (expires_in * 1000));
-            // console.log(`⏰ Nuevo token expira en ${expires_in} segundos (${expirationTime.toLocaleString()})`);
-        }
 
         // Registrar éxito en circuit breaker
         circuitBreaker.recordSuccess();
@@ -2348,53 +2298,6 @@ const testConversionEvent = async (req, res) => {
     }
 };
 
-/**
- * Normaliza un número de teléfono uruguayo al formato internacional
- * @param {string} phone - Número de teléfono sin formato
- * @returns {string|null} - Número normalizado con prefijo internacional o null si es inválido
- */
-const normalizeUruguayanPhone = (phone) => {
-    if (!phone) return null;
-
-    // Limpiar el teléfono de todo excepto dígitos
-    let cleanPhone = phone.replace(/\D/g, '');
-
-    // Si ya tiene el código de país, validar longitud
-    if (cleanPhone.startsWith('598')) {
-        // Uruguay: +598 + 8 o 9 dígitos = 11 o 12 dígitos totales
-        if (cleanPhone.length === 11 || cleanPhone.length === 12) {
-            return cleanPhone;
-        }
-        return null; // Formato inválido
-    }
-
-    // Si es un número uruguayo sin código de país
-    // Celulares: 09X XXXXXX (9 dígitos) -> +598 9X XXXXXX
-    // Fijos: 0X XXX XXXX (9 dígitos) -> +598 X XXX XXXX
-    if (cleanPhone.length === 9 && cleanPhone.startsWith('0')) {
-        return '598' + cleanPhone.substring(1); // Quitar el 0 inicial y agregar 598
-    }
-
-    // Si tiene 8 dígitos y empieza con 9 (celular sin el 0)
-    if (cleanPhone.length === 8 && cleanPhone.startsWith('9')) {
-        return '598' + cleanPhone;
-    }
-
-    // Si tiene 8 dígitos y NO empieza con 9 (fijo sin el 0)
-    if (cleanPhone.length === 8 && !cleanPhone.startsWith('9')) {
-        return '598' + cleanPhone;
-    }
-
-    // Otros casos: intentar agregar 598 si tiene una longitud razonable
-    if (cleanPhone.length >= 8 && cleanPhone.length <= 9) {
-        return '598' + cleanPhone;
-    }
-
-    console.log(`⚠️ Número de teléfono con formato no reconocido: ${phone}`);
-    return null;
-};
-
-
 const actualizacionFirmwareNh2025101735 = async (req, res) => {
     const reqId = Math.random().toString(36).substring(7);
 
@@ -2654,58 +2557,6 @@ const actualizacionFirmwareNh2025101735 = async (req, res) => {
 };
 
 
-
-/**
- * Normaliza un número de teléfono al formato internacional con doble cero y con plus
- * Ejemplo: '+598 097 090 046' -> { doubleZero: '0059897090046', plus: '+59897090046' }
- * @param {string} phone - Número de teléfono en cualquier formato
- * @returns {Object|null} - Objeto con formatos { doubleZero: '00598XXXXXXXX', plus: '+598XXXXXXXX' } o null si es inválido
- */
-const normalizePhoneToDoubleZero = (phone) => {
-    if (!phone) return null;
-
-    // Limpiar el teléfono de todo excepto dígitos
-    let cleanPhone = phone.replace(/\D/g, '');
-
-    // Si ya tiene el formato completo 00598XXXXXXXX (13 dígitos empezando con 00598)
-    if (cleanPhone.startsWith('00598') && cleanPhone.length >= 12 && cleanPhone.length <= 13) {
-        const localNumber = cleanPhone.substring(5); // Remover 00598
-        return {
-            doubleZero: cleanPhone,
-            plus: '+598' + localNumber
-        };
-    }
-
-    // Si empieza con 598 (formato internacional sin los ceros)
-    if (cleanPhone.startsWith('598')) {
-        cleanPhone = cleanPhone.substring(3); // Remover el 598
-    }
-
-    // Si empieza con 0 (formato local uruguayo)
-    if (cleanPhone.startsWith('0') && cleanPhone.length === 9) {
-        cleanPhone = cleanPhone.substring(1); // Remover el 0 inicial
-    }
-
-    // Ahora cleanPhone debería tener 8 dígitos (el número local sin prefijos)
-    // Devolver ambos formatos
-    if (cleanPhone.length === 8) {
-        return {
-            doubleZero: '00598' + cleanPhone,
-            plus: '+598' + cleanPhone
-        };
-    }
-
-    // Si tiene 9 dígitos, ya está en formato local completo (ej: 097090046)
-    if (cleanPhone.length === 9) {
-        return {
-            doubleZero: '00598' + cleanPhone,
-            plus: '+598' + cleanPhone
-        };
-    }
-
-    console.log(`⚠️ No se pudo normalizar el teléfono: ${phone} -> ${cleanPhone}`);
-    return null;
-};
 
 const expoDgusto = async (req, res) => {
 

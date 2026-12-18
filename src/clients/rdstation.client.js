@@ -4,12 +4,15 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 /**
- * Cliente HTTP centralizado para RD Station API
- * 
- * Gestiona automáticamente:
- * - Refresh de tokens OAuth2
- * - Retry en caso de token expirado
- * - Circuit breaker para errores de servidor
+ * Cliente HTTP único para RD Station.
+ *
+ * - `marketing`: API de RD Marketing (api.rd.services) con token OAuth2.
+ *   El token se comparte en todo el proceso, se renueva antes de vencer
+ *   y una sola vez aunque lleguen varios pedidos a la vez. Ante un 401 se
+ *   renueva y se reintenta una vez.
+ * - `crm`: API v1 del CRM (crm.rdstation.com/api/v1) con el token de usuario.
+ *
+ * No crear otros clientes axios para RD: usar estos.
  */
 class RDStationClient {
     constructor() {
@@ -24,6 +27,8 @@ class RDStationClient {
         };
 
         this.accessToken = null;
+        this.accessTokenExpiresAt = 0;
+        this.refreshing = null;
 
         this.client = axios.create({
             baseURL: this.baseURL,
@@ -35,10 +40,7 @@ class RDStationClient {
 
         // Interceptor para agregar token
         this.client.interceptors.request.use(async (config) => {
-            if (!this.accessToken) {
-                await this.refreshAccessToken();
-            }
-            config.headers['Authorization'] = `Bearer ${this.accessToken}`;
+            config.headers['Authorization'] = `Bearer ${await this.getAccessToken()}`;
             return config;
         });
 
@@ -58,27 +60,66 @@ class RDStationClient {
                 throw error;
             }
         );
+
+        this.crm = axios.create({
+            baseURL: `${this.crmURL.replace(/\/+$/, '')}/api/v1`,
+            params: { token: this.credentials.userToken },
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json'
+            },
+            timeout: 30000
+        });
+    }
+
+    /** Instancia axios de RD Marketing (con token y reintento ante 401). */
+    get marketing() {
+        return this.client;
+    }
+
+    /**
+     * Token de acceso vigente; lo renueva si falta o vence en menos de 5 minutos.
+     */
+    async getAccessToken() {
+        if (!this.accessToken || Date.now() > this.accessTokenExpiresAt - 5 * 60 * 1000) {
+            await this.refreshAccessToken();
+        }
+        return this.accessToken;
     }
 
     /**
      * Refresca el access token usando el refresh token
      */
     async refreshAccessToken() {
-        try {
-            const response = await axios.post(`${this.baseURL}/auth/token`, {
-                client_id: this.credentials.clientId,
-                client_secret: this.credentials.clientSecret,
-                refresh_token: this.credentials.refreshToken
-            });
+        // Un solo pedido de renovación aunque lo pidan varios a la vez
+        if (this.refreshing) return this.refreshing;
+        this.refreshing = (async () => {
+            try {
+                const response = await axios.post(`${this.baseURL}/auth/token`, {
+                    client_id: this.credentials.clientId,
+                    client_secret: this.credentials.clientSecret,
+                    refresh_token: this.credentials.refreshToken
+                }, { timeout: 15000 });
 
-            this.accessToken = response.data.access_token;
-            console.log('✅ RD Station token refrescado');
-            
-            return this.accessToken;
-        } catch (error) {
-            console.error('❌ Error refrescando token de RD Station:', error.message);
-            throw error;
-        }
+                const { access_token, refresh_token, expires_in } = response.data || {};
+                if (!access_token) throw new Error('RD Station no devolvió access_token');
+                this.accessToken = access_token;
+                // RD da 24 h; si no informa, se asume 1 h
+                this.accessTokenExpiresAt = Date.now() + (Number(expires_in) || 3600) * 1000;
+                if (refresh_token) this.credentials.refreshToken = refresh_token;
+                console.log('✅ RD Station token refrescado');
+
+                return this.accessToken;
+            } catch (error) {
+                this.accessToken = null;
+                this.accessTokenExpiresAt = 0;
+                console.error('❌ Error refrescando token de RD Station:', error.message);
+                throw error;
+            } finally {
+                this.refreshing = null;
+            }
+        })();
+        return this.refreshing;
     }
 
     // ==================== CONTACTOS ====================
@@ -125,8 +166,8 @@ class RDStationClient {
      */
     async findCrmContactsByPhone(phone) {
         if (!this.credentials.userToken) return [];
-        const response = await axios.get(`${this.crmURL}/api/v1/contacts`, {
-            params: { token: this.credentials.userToken, phone },
+        const response = await this.crm.get('/contacts', {
+            params: { phone },
             timeout: 15000
         });
         return response.data?.contacts || [];
@@ -299,50 +340,6 @@ class RDStationClient {
             `/platform/contacts/${encodeURIComponent(uuid)}`
         );
         return response.data;
-    }
-
-    // ==================== CRM (DEALS) ====================
-
-    /**
-     * Crea una oportunidad en RD Station CRM
-     */
-    async createDeal(dealData) {
-        const crmClient = axios.create({
-            baseURL: this.crmURL,
-            headers: {
-                'Authorization': `Bearer ${this.credentials.userToken}`,
-                'Content-Type': 'application/json'
-            }
-        });
-
-        try {
-            const response = await crmClient.post('/deals', dealData);
-            return response.data;
-        } catch (error) {
-            console.error('Error creando deal en RD Station CRM:', error.message);
-            throw error;
-        }
-    }
-
-    /**
-     * Actualiza una oportunidad
-     */
-    async updateDeal(dealId, updateData) {
-        const crmClient = axios.create({
-            baseURL: this.crmURL,
-            headers: {
-                'Authorization': `Bearer ${this.credentials.userToken}`,
-                'Content-Type': 'application/json'
-            }
-        });
-
-        try {
-            const response = await crmClient.put(`/deals/${dealId}`, updateData);
-            return response.data;
-        } catch (error) {
-            console.error('Error actualizando deal:', error.message);
-            throw error;
-        }
     }
 }
 

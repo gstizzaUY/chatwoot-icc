@@ -2,6 +2,7 @@ import axios from 'axios';
 import dotenv from 'dotenv';
 import { normalizePhone } from '../utils/phone.utils.js';
 import { resolveContactEmail } from '../services/contact-identity.service.js';
+import rdStationClient from '../clients/rdstation.client.js';
 
 dotenv.config();
 
@@ -19,27 +20,7 @@ const chatwoot = axios.create({
 });
 
 // ── Cliente RD Station con auto-refresh de token ──────────────────────────────
-const rdstation = axios.create({
-    baseURL: process.env.RDSTATION_URL || 'https://api.rd.services',
-    headers: { 'Content-Type': 'application/json' }
-});
-
-const setRdToken = (token) => {
-    rdstation.defaults.headers['Authorization'] = `Bearer ${token}`;
-};
-
-const refreshRdToken = async () => {
-    const resp = await axios.post(
-        `${process.env.RDSTATION_URL || 'https://api.rd.services'}/auth/token`,
-        {
-            client_id:     process.env.RDSTATION_CLIENT_ID,
-            client_secret: process.env.RDSTATION_CLIENT_SECRET,
-            refresh_token: process.env.RDSTATION_REFRESH_TOKEN
-        },
-        { headers: { 'Content-Type': 'application/json' } }
-    );
-    return resp.data.access_token;
-};
+const rdstation = rdStationClient.marketing;
 
 // ──────────────────────────────────────────────────────────────────
 // Inbox: "Experiencias iChef Wpp" (id=38)
@@ -245,8 +226,7 @@ const updateTieneIchefRdStation = async (email) => {
         await doUpdate();
     } catch (err) {
         if (err.response?.status === 401) {
-            const newToken = await refreshRdToken();
-            setRdToken(newToken);
+            await rdStationClient.refreshAccessToken();
             await doUpdate();
         } else {
             throw err;

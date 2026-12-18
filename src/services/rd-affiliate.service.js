@@ -1,4 +1,3 @@
-import axios from 'axios';
 import dotenv from 'dotenv';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -7,7 +6,6 @@ import { resolveContactEmail } from './contact-identity.service.js';
 
 dotenv.config();
 
-const CRM_URL = (process.env.RDSTATION_CRM_URL || 'https://crm.rdstation.com').replace(/\/+$/, '');
 const CRM_TOKEN = process.env.RDSTATION_USER_TOKEN;
 const RESOURCES_PATH = process.env.RD_AFFILIATE_RESOURCES_PATH
     || path.join(process.cwd(), 'data', 'rd-affiliate-resources.json');
@@ -23,15 +21,7 @@ function requireCrmConfiguration() {
 function crmClient() {
     requireCrmConfiguration();
 
-    return axios.create({
-        baseURL: `${CRM_URL}/api/v1`,
-        params: { token: CRM_TOKEN },
-        headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-        },
-        timeout: 30000,
-    });
+    return rdStationClient.crm;
 }
 
 /**
