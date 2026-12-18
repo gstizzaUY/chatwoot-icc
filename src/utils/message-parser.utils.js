@@ -140,18 +140,12 @@ export function determineLabels(extractedInfo, currentLabels = []) {
     // las etiquetas operativas (tiene_ichef, serial_registrado, etc.).
     const manageStageLabels = LABEL_SOURCE !== 'lifecycle';
 
-    // Etiquetas basadas en tiene_ichef
-    if (extractedInfo.tiene_ichef === 'Sí') {
-        labels.add('tiene_ichef');
-        if (manageStageLabels) labels.add('cliente');
-        // Remover etiquetas contradictorias
-        if (manageStageLabels) {
-            labels.delete('lead');
-            labels.delete('prospecto');
-        }
-    } else if (manageStageLabels && !labels.has('cliente')) {
-        // tiene_ichef no detectado en la charla: nunca se saca la etiqueta tiene_ichef
-        // ni se baja a lead a quien ya es cliente
+    // tiene_ichef es operativa: se agrega y nunca se saca. No define la etapa:
+    // un lead puede tener iChef (regalo, compra de un familiar) y seguir siendo lead.
+    if (extractedInfo.tiene_ichef === 'Sí') labels.add('tiene_ichef');
+
+    // Etapa (solo cf_stage): cliente solo si es cliente confirmado
+    if (manageStageLabels && extractedInfo.es_cliente !== 'Sí' && !labels.has('cliente')) {
         labels.add('lead');
     }
 
@@ -164,12 +158,10 @@ export function determineLabels(extractedInfo, currentLabels = []) {
         }
     }
 
-    // Si tiene serial, definitivamente es cliente
+    // Serial registrado: tiene iChef (no implica que sea cliente)
     if (extractedInfo.id_equipo) {
-        if (manageStageLabels) labels.add('cliente');
         labels.add('tiene_ichef');
         labels.add('serial_registrado');
-        if (manageStageLabels) labels.delete('lead');
     }
 
     return Array.from(labels);

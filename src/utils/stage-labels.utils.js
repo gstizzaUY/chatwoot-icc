@@ -102,10 +102,13 @@ export async function getStageLabelsForContact({ email, cfStage, source }) {
 // (aunque el funnel de RD diga otra cosa) no se le ponen.
 const PRE_CUSTOMER_LABELS = ["lead", "lead_calificado", "mql", "sql"];
 
-/** true si el contacto de Chatwoot ya es cliente (tiene iChef, es cliente o etapa customer). */
+/**
+ * true si el contacto de Chatwoot ya es cliente (es_cliente "Sí" o etapa customer).
+ * tiene_ichef NO alcanza: un lead puede tener iChef (regalo, compra de un familiar).
+ */
 export function isCustomerContact(customAttributes = {}) {
 	const ca = customAttributes || {};
-	return ca.tiene_ichef === "Sí" || ca.es_cliente === "Sí" || ca.stage === "customer" || ca.cf_stage === "customer";
+	return ca.es_cliente === "Sí" || ca.stage === "customer" || ca.cf_stage === "customer";
 }
 
 /**
