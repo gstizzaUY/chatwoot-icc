@@ -1,4 +1,4 @@
-import chatwootClient, { MAX_LABEL_LENGTH } from '../clients/chatwoot.client.js';
+import chatwootClient from '../clients/chatwoot.client.js';
 import rdStationClient from '../clients/rdstation.client.js';
 import aiAnalysisService from './ai-analysis.service.js';
 import multimediaProcessorService from './multimedia/multimedia-processor.service.js';
@@ -422,18 +422,9 @@ class ConversationAnalysisService {
                 }
             }
 
-            // 12. Agregar nota interna en la conversación con el resumen
-            await this._addInternalNote(conversationId, {
-                summary,
-                sentiment,
-                extractedInfo,
-                validation,
-                rdStationSynced: rdStationUpdateResult?.success || false,
-                chatwootChanges: chatwootUpdateResult?.changes || [],
-                rdStationUpdate: rdStationUpdateResult,
-                analysisMethod,
-                multimediaProcessed  // Agregar información de multimedia
-            });
+            // 12. El resumen de cierre ya no se agrega como etiqueta [Agente IA]: la limpieza
+            //     al resolver la borraba en el mismo segundo. Queda en last_conversation_summary
+            //     del contacto y en la nota de RD.
 
             // 13. Repintar etiquetas de etapa desde el funnel de RD (solo lifecycle)
             try {
@@ -965,139 +956,6 @@ class ConversationAnalysisService {
         } catch (error) {
             console.error('Error sincronizando con RD Station:', error.message);
             throw error;
-        }
-    }
-
-    /**
-     * Agrega una nota interna en la conversación con el análisis
-     * @private
-     */
-    async _addInternalNote(conversationId, analysisData) {
-        try {
-            const info = analysisData.extractedInfo;
-            const chatwootChanges = analysisData.chatwootChanges || [];
-            
-            // ============ SECCIÓN 1: RESUMEN ============
-            const resumenSection = `**Resumen:** ${analysisData.summary || 'No se pudo generar resumen'}`;
-            
-            // ============ SECCIÓN 2: SENTIMIENTO ============
-            const sentimentEmoji = analysisData.sentiment.sentiment === 'positive' ? 'Positivo' : 
-                                  analysisData.sentiment.sentiment === 'negative' ? 'Negativo' : 'Neutral';
-            const sentimentSection = `\n**Sentimiento:** ${sentimentEmoji} - ${analysisData.sentiment.reason}`;
-            
-            // ============ SECCIÓN 3: INFORMACIÓN DETECTADA ============
-            // Mostrar solo información que fue actualizada o es relevante
-            const detectedFields = [];
-            const updatedFieldNames = chatwootChanges.map(c => {
-                const fieldMap = {
-                    'Email': 'email', 'Nombre': 'firstname', 'Apellido': 'lastname',
-                    'Celular': 'mobile_phone', 'Telefono': 'phone',
-                    'Tiene iChef': 'tiene_ichef', 'Es Cliente': 'es_cliente',
-                    'ID Equipo': 'id_equipo', 'Etapa': 'stage',
-                    'Ciudad': 'city', 'Departamento': 'state', 'Pais': 'country',
-                    'Direccion': 'address', 'Empresa': 'company', 'Cargo': 'position'
-                };
-                return fieldMap[c.field] || c.field.toLowerCase();
-            });
-            
-            if (info.email && info.metadata?.confidence !== 'low') detectedFields.push(`**Email:** ${info.email}`);
-            if (info.firstname) detectedFields.push(`**Nombre:** ${info.firstname}`);
-            if (info.lastname) detectedFields.push(`**Apellido:** ${info.lastname}`);
-            if (info.mobile_phone) detectedFields.push(`**Celular:** ${info.mobile_phone}`);
-            if (info.phone) detectedFields.push(`**Telefono:** ${info.phone}`);
-            if (info.tiene_ichef) detectedFields.push(`**Tiene iChef:** ${info.tiene_ichef}`);
-            if (info.es_cliente) detectedFields.push(`**Es Cliente:** ${info.es_cliente}`);
-            if (info.id_equipo) detectedFields.push(`**ID Equipo:** ${info.id_equipo}`);
-            if (info.stage) detectedFields.push(`**Etapa:** ${info.stage}`);
-            if (info.city) detectedFields.push(`**Ciudad:** ${info.city}`);
-            if (info.state) detectedFields.push(`**Departamento:** ${info.state}`);
-            if (info.country) detectedFields.push(`**Pais:** ${info.country}`);
-
-            const infoSection = detectedFields.length > 0 
-                ? `\n${detectedFields.join('\n')}`
-                : '';
-            
-            // ============ CAMBIOS EN CHATWOOT ============
-            let chatwootSection = '';
-
-            if (chatwootChanges.length > 0) {
-                const changesList = chatwootChanges.map(change => 
-                    `  ${change.field}: ${change.old} -> ${change.new}`
-                ).join('\n');
-                chatwootSection = `\n**Chatwoot (${chatwootChanges.length}):**\n${changesList}`;
-            }
-            
-            // ============ SECCIÓN 5: SINCRONIZACIÓN CON RD STATION ============
-            let rdSection = '';
-            const rdUpdate = analysisData.rdStationUpdate;
-            
-            if (rdUpdate?.success) {
-                const action = rdUpdate.created ? '(creado)' : '(actualizado)';
-                const eventText = rdUpdate.conversionEventSent ? ' + evento' : '';
-                rdSection = `\n**RD Station:** ${action} ${rdUpdate.email}${eventText}`;
-            } else if (rdUpdate?.error) {
-                rdSection = `\n**RD Station:** ERROR - ${rdUpdate.error}`;
-            } else {
-                rdSection = '';
-            }
-            
-            // ============ SECCIÓN 5A: MULTIMEDIA ============
-            let multimediaSection = '';
-            const multimedia = analysisData.multimediaProcessed;
-
-            if (multimedia && (multimedia.totalAudios > 0 || multimedia.totalImages > 0)) {
-                multimediaSection = '\n**Multimedia:**';
-                if (multimedia.totalAudios > 0) multimediaSection += ` ${multimedia.totalAudios} audio(s)`;
-                if (multimedia.totalImages > 0) multimediaSection += ` ${multimedia.totalImages} imagen(es)`;
-                const extractedFromMedia = multimedia.extractedInfo;
-                if (extractedFromMedia && Object.keys(extractedFromMedia).length > 0) {
-                    const fields = Object.entries(extractedFromMedia).map(([k, v]) => `${k}=${v}`).join(', ');
-                    multimediaSection += ` | ${fields}`;
-                }
-            }
-            
-            // ============ RECOMENDACIONES ============
-            const recommendations = info.recommendations || [];
-            let recSection = '';
-
-            if (recommendations.length > 0) {
-                recSection = `\n**Recomendaciones:** ${recommendations.join(' | ')}`;
-            } else {
-                const autoRecs = [];
-                if (info.tiene_ichef === 'Sí' && !info.id_equipo) autoRecs.push('Solicitar serial del equipo');
-                if (info.metadata?.requires_followup) autoRecs.push('Requiere seguimiento');
-                if (info.metadata?.customer_intent === 'compra') autoRecs.push('Intencion de compra - priorizar');
-                if (analysisData.sentiment.sentiment === 'negative') autoRecs.push('Cliente insatisfecho - contactar');
-                if (!info.email || info.email.includes('@email.com')) autoRecs.push('Solicitar email valido');
-                if (autoRecs.length > 0) recSection = `\n**Recomendaciones:** ${autoRecs.join(' | ')}`;
-            }
-
-            // ============ CONSTRUIR NOTA COMPLETA ============
-            const noteContent = `[Agente IA] ${resumenSection}${sentimentSection}${infoSection}${chatwootSection}${rdSection}${multimediaSection}${recSection}`;
-
-            // Convertir a formato label y agregar a la conversacion
-            const ts = new Date().toISOString().replace('T', ' ').substring(0, 19);
-            const cleanContent = `[Agente IA] ${ts} | ${noteContent}`
-                .replace(/,/g, ' -')
-                .replace(/\*/g, '')
-                .replace(/#/g, '')
-                .replace(/[\u{1F300}-\u{1F9FF}]/gu, '')
-                .replace(/\n/g, ' | ')
-                // Chatwoot rechaza etiquetas de más de 255 caracteres (422 Tag must exist)
-                .substring(0, MAX_LABEL_LENGTH);
-
-            const conv = await chatwootClient.getConversation(conversationId);
-            const currentLabels = conv?.labels || [];
-            await chatwootClient.setLabels(conversationId, [...currentLabels, cleanContent]);
-
-            console.log(`📝 Nota interna agregada a conversación ${conversationId}`);
-
-            await chatwootClient.markAsUnread(conversationId);
-            console.log(`   ✅ Conversación ${conversationId} marcada como no leída`);
-
-        } catch (error) {
-            console.warn('⚠️  No se pudo agregar nota interna:', error.message);
-            // No lanzar error, es opcional
         }
     }
 
