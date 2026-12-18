@@ -3,7 +3,7 @@ import dotenv from "dotenv";
 import { ensurePortalChatwootContact } from "../src/services/portal-contact.service.js";
 import { registerLoverAffiliate } from "../src/services/affiliate.service.js";
 import { resolveContactEmail } from "../src/services/contact-identity.service.js";
-import rdStationClient from "../src/clients/rdstation.client.js";
+import rdStationClient, { withTrafficSource } from "../src/clients/rdstation.client.js";
 
 dotenv.config();
 
@@ -133,10 +133,10 @@ async function SendEvent(email, event_name) {
 		const response = await rdstation.post("/platform/events?event_type=conversion", {
 			event_type: "CONVERSION",
 			event_family: "CDP",
-			payload: {
+			payload: withTrafficSource({
 				conversion_identifier: event_name,
 				email: email
-			}
+			}, event_name)
 		});
 		return response.data;
 	} catch (error) {

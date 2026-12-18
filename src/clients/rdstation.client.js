@@ -14,6 +14,22 @@ dotenv.config();
  *
  * No crear otros clientes axios para RD: usar estos.
  */
+/**
+ * Origen de las conversiones que manda el HUB (BUG-06). Sin estos datos RD
+ * muestra la conversión con "Fuente: Desconhecido". Con ellos queda como
+ * "Referência | hub-ichef" y traffic_campaign dice qué flujo la mandó.
+ * No pisa un traffic_source que ya venga en el evento.
+ */
+export function withTrafficSource(payload, conversionIdentifier) {
+    if (payload.traffic_source) return payload;
+    return {
+        ...payload,
+        traffic_source: process.env.RD_TRAFFIC_SOURCE || 'hub-ichef',
+        traffic_medium: process.env.RD_TRAFFIC_MEDIUM || 'referral',
+        traffic_campaign: payload.traffic_campaign || conversionIdentifier || payload.conversion_identifier || '',
+    };
+}
+
 class RDStationClient {
     constructor() {
         this.baseURL = process.env.RDSTATION_URL || 'https://api.rd.services';
@@ -272,11 +288,11 @@ class RDStationClient {
             const payload = {
                 event_type: 'CONVERSION',
                 event_family: 'CDP',
-                payload: {
+                payload: withTrafficSource({
                     conversion_identifier: conversionIdentifier,
                     email,
                     ...additionalFields
-                }
+                }, conversionIdentifier)
             };
 
             const response = await this.client.post(

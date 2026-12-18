@@ -1,6 +1,6 @@
 import dotenv from "dotenv";
 import { resolveContactEmail } from "../src/services/contact-identity.service.js";
-import rdStationClient from "../src/clients/rdstation.client.js";
+import rdStationClient, { withTrafficSource } from "../src/clients/rdstation.client.js";
 
 dotenv.config();
 
@@ -34,12 +34,12 @@ async function SendEvent(email, userData) {
 		const response = await rdstation.post("/platform/events?event_type=conversion", {
 			event_type: "CONVERSION",
 			event_family: "CDP",
-			payload: {
+			payload: withTrafficSource({
 				conversion_identifier: userData.event_name,
 				email: email,
 				name: userData.name,
 				personal_phone: userData.phone
-			}
+			}, userData.event_name)
 		});
 		return response.data;
 	} catch (error) {

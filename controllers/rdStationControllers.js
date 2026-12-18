@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 import { openDemoConversation } from '../src/services/demo-conversation.service.js';
 import { generateEmailFromPhone as generateFakeEmail } from '../src/utils/email.utils.js';
 import { resolveContactEmail } from '../src/services/contact-identity.service.js';
-import rdStationClient from '../src/clients/rdstation.client.js';
+import rdStationClient, { withTrafficSource } from '../src/clients/rdstation.client.js';
 import { isValidPhone, normalizeUruguayanPhone, phoneToDoubleZeroFormats as normalizePhoneToDoubleZero } from '../src/utils/phone.utils.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1936,7 +1936,7 @@ const createConversionEvent = async (email, eventName, eventData = {}) => {
             cf_calendar_id: eventData.calendar_id || '',
             // Campos adicionales recomendados
             available_for_mailing: true,
-            traffic_source: eventData.source_url || '',
+            ...(eventData.source_url ? { traffic_source: eventData.source_url } : {}),
             // Bases legales de consentimiento
             legal_bases: [
                 {
@@ -1954,7 +1954,7 @@ const createConversionEvent = async (email, eventName, eventData = {}) => {
             {
                 event_type: "CONVERSION",
                 event_family: "CDP",
-                payload: payload
+                payload: withTrafficSource(payload, eventName)
             },
             {
                 headers: {
