@@ -365,7 +365,7 @@ RD Station tiene circuit breaker implícito: si falla, el error no bloquea la ac
 
 - [AI_AGENTS_SYSTEM.md](../docs/AI_AGENTS_SYSTEM.md) — Documentación técnica unificada del sistema multi-agente IA (documento canónico)
 - [RDSTATION_CUSTOM_FIELDS.md](./RDSTATION_CUSTOM_FIELDS.md) — Campos personalizados de RD Station
-- [MULTIMEDIA_IMPLEMENTATION.md](../MULTIMEDIA_IMPLEMENTATION.md) — Soporte multimedia (audio + imágenes)
+- [MULTIMEDIA_IMPLEMENTATION.md](../docs/MULTIMEDIA_IMPLEMENTATION.md) — Soporte multimedia (audio + imágenes)
 
 ---
 
