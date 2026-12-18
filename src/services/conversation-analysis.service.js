@@ -272,7 +272,9 @@ class ConversationAnalysisService {
             }
 
             // 6. Determinar etiquetas apropiadas
-            const currentLabels = conversation.labels || [];
+            // Sin etiquetas [Agente IA]: al resolver se limpian, y esta lista se leyó al empezar
+            // (volver a ponerlas solo ensucia el historial con agregó/eliminó)
+            const currentLabels = (conversation.labels || []).filter(l => !String(l).startsWith('[Agente IA]'));
             const newLabels = determineLabels(extractedInfo, currentLabels);
             
             console.log(`🏷️  Etiquetas actualizadas: ${newLabels.join(', ')}`);
