@@ -3,7 +3,7 @@ import rdStationClient from '../clients/rdstation.client.js';
 import { INBOXES } from '../config/inboxes.js';
 import {
     createCrmDealNote,
-    createReferralCrmDeal,
+    createCrmDealForContact,
     findCrmContactByEmail,
     findCrmContactByPhone,
     findOpenCrmDealForContact,
@@ -542,7 +542,7 @@ async function createOpportunityForEvent(event, contact) {
     const resources = await getAffiliateResources();
     const customFields = mapDealCustomFields(resources, buildDealFieldValues(event));
 
-    const created = await createReferralCrmDeal({
+    const created = await createCrmDealForContact({
         name: buildDealName(event),
         stageId: DEAL_STAGE_ID,
         userId: DEAL_OWNER_ID,

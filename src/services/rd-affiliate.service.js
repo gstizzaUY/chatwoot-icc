@@ -175,7 +175,7 @@ export async function linkDealToCrmContact(contactId, dealId) {
  * - Con `contactId`: crea el deal y lo vincula al contacto existente.
  * - Con `newContact`: crea el deal y el contacto en la misma llamada.
  */
-export async function createReferralCrmDeal({
+export async function createCrmDealForContact({
     name,
     stageId,
     userId,
@@ -278,7 +278,7 @@ export default {
     upsertMarketingContact,
     sendMarketingConversionEvent,
     createCrmDeal,
-    createReferralCrmDeal,
+    createCrmDealForContact,
     getCrmContact,
     linkDealToCrmContact,
     updateCrmDeal,

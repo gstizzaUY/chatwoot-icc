@@ -4,6 +4,7 @@ import rdStationClient from "../src/clients/rdstation.client.js";
 import chatwootClient from "../src/clients/chatwoot.client.js";
 import { applyStageLabelsToConversation, resolveStageLabels } from "../src/utils/stage-labels.utils.js";
 import { resolveContactEmail } from '../src/services/contact-identity.service.js';
+import { createCrmDealForContact } from '../src/services/rd-affiliate.service.js';
 
 dotenv.config();
 
@@ -20,7 +21,7 @@ const rdstation = axios.create({
 	}
 });
 
-async function GetContactCRM(phone, email) {
+async function GetContactCRM(phone, email, { throwOnError = false } = {}) {
 	try {
 		if (email) {
 			const filter = encodeURIComponent(`${email}`);
@@ -42,6 +43,7 @@ async function GetContactCRM(phone, email) {
 		}
 	} catch (error) {
 		console.error("Error al obtener contacto en crm", error.message);
+		if (throwOnError) throw error;
 		return null;
 	}
 	return null;
@@ -105,8 +107,9 @@ async function CreateOpportunity(req, res) {
 	}
 
 	// Validar que la etapa exista en el embudo y NO sea terminal (Ganada/Perdida)
+	let pipeline = null;
 	try {
-		const pipeline = await GetAgendamientoDemoPipeline();
+		pipeline = await GetAgendamientoDemoPipeline();
 		const stage = (pipeline?.deal_stages || []).find(s => s.id === stageId);
 		if (!stage) {
 			return res.status(400).json({
@@ -147,39 +150,61 @@ async function CreateOpportunity(req, res) {
 		});
 	}
 
-	const body = {
-		campaign: {
-			_id: "68cb06c75243470001ea5a30"
-		},
-		contacts: [
-			{
-				name: contact.name,
-				emails: [
-					{
-						email: contact.email
-					}
-				],
-				phones: [
-					{
-						type: "cellphone",
-						phone: contact.phone
-					}
-				]
-			}
-		],
-		deal: {
-			name: contact.name,
-			deal_stage_id: stageId
+	// Evitar duplicados: buscar el contacto en el CRM (por email y por teléfono)
+	// y, si ya tiene una oportunidad abierta en el embudo, devolverla sin crear otra.
+	let crmContact = null;
+	try {
+		crmContact = await GetContactCRM(contact.phone, contact.email, { throwOnError: true });
+		const openDeal = await FindOpenPipelineDeal(crmContact, pipeline);
+		if (openDeal) {
+			console.log(`[create-opportunity] ${contact.email} ya tiene la oportunidad abierta ${openDeal.id}; no se crea otra`);
+			return res.status(200).json({ ...openDeal, already_existed: true });
 		}
-	};
+	} catch (error) {
+		// Sin poder consultar el CRM no se crea nada: podría duplicar.
+		console.error("Error buscando oportunidad abierta en crm", error.message);
+		return res.status(500).send("Error al buscar oportunidades abiertas del contacto");
+	}
 
 	try {
-		const response = await rdstation.post("/api/v1/deals", body);
-		return res.status(200).json(response.data);
+		// Con contacto existente se le vincula el deal; si no, se crea junto con el deal.
+		const created = await createCrmDealForContact({
+			name: contact.name,
+			stageId,
+			campaignId: "68cb06c75243470001ea5a30",
+			contactId: crmContact?.id ? String(crmContact.id) : "",
+			newContact: crmContact?.id ? null : {
+				name: contact.name,
+				email: contact.email,
+				phone: contact.phone
+			}
+		});
+		if (!created.linked) {
+			console.error(`[create-opportunity] Deal ${created.dealId} creado pero no vinculado al contacto ${crmContact?.id}`);
+		}
+		return res.status(200).json({ ...created.deal, already_existed: false });
 	} catch (error) {
 		console.error("Error al crear oportunidad en crm", error.message);
 		return res.status(500).send("Error al crear oportunidad");
 	}
+}
+
+/**
+ * Oportunidad abierta (win === null) del contacto en el embudo de trabajo.
+ * Si no puede leer un deal, lanza el error: es preferible no crear a duplicar.
+ */
+async function FindOpenPipelineDeal(contact, pipeline) {
+	const dealRefs = Array.isArray(contact?.deals) ? contact.deals : [];
+	for (const dealRef of dealRefs) {
+		const dealId = dealRef?.id || dealRef?._id;
+		if (!dealId) continue;
+		const deal = (await rdstation.get(`/api/v1/deals/${dealId}`)).data;
+		const inPipeline =
+			(pipeline?.id && deal.deal_pipeline?.id === pipeline.id) ||
+			deal.deal_pipeline?.name === DEAL_PIPELINE_NAME;
+		if (deal.win === null && inPipeline) return deal;
+	}
+	return null;
 }
 
 async function GetPipelinesRD(req, res) {
