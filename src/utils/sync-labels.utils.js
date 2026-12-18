@@ -7,6 +7,7 @@ import {
 	LABEL_SOURCE,
 	LABEL_DRY_RUN,
 	resolveStageLabels,
+	protectCustomerStage,
 	getContactFunnel
 } from "./stage-labels.utils.js";
 
@@ -53,12 +54,15 @@ export async function resolveConversationStageLabels(contact, source = LABEL_SOU
 			return { stageLabels: null, refreshFn: null };
 		}
 		return {
-			stageLabels: resolveStageLabels(
-				{
-					lifecycle: funnel.lifecycle_stage,
-					opportunity: funnel.opportunity === true
-				},
-				"lifecycle"
+			stageLabels: protectCustomerStage(
+				resolveStageLabels(
+					{
+						lifecycle: funnel.lifecycle_stage,
+						opportunity: funnel.opportunity === true
+					},
+					"lifecycle"
+				),
+				contact?.custom_attributes
 			),
 			refreshFn: "lifecycle"
 		};

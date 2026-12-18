@@ -149,9 +149,10 @@ export function determineLabels(extractedInfo, currentLabels = []) {
             labels.delete('lead');
             labels.delete('prospecto');
         }
-    } else {
-        if (manageStageLabels) labels.add('lead');
-        labels.delete('tiene_ichef');
+    } else if (manageStageLabels && !labels.has('cliente')) {
+        // tiene_ichef no detectado en la charla: nunca se saca la etiqueta tiene_ichef
+        // ni se baja a lead a quien ya es cliente
+        labels.add('lead');
     }
 
     // Si es cliente confirmado

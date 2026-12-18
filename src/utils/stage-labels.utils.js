@@ -97,6 +97,27 @@ export async function getStageLabelsForContact({ email, cfStage, source }) {
 	return resolveStageLabels({ cfStage }, useSource);
 }
 
+// ─── Nunca bajar a un cliente ───────────────────────────────────────
+// Etapas por debajo de cliente: si el contacto ya es cliente en Chatwoot
+// (aunque el funnel de RD diga otra cosa) no se le ponen.
+const PRE_CUSTOMER_LABELS = ["lead", "lead_calificado", "mql", "sql"];
+
+/** true si el contacto de Chatwoot ya es cliente (tiene iChef, es cliente o etapa customer). */
+export function isCustomerContact(customAttributes = {}) {
+	const ca = customAttributes || {};
+	return ca.tiene_ichef === "Sí" || ca.es_cliente === "Sí" || ca.stage === "customer" || ca.cf_stage === "customer";
+}
+
+/**
+ * Si el contacto ya es cliente, reemplaza una etapa inferior (lead, lead_calificado, mql, sql)
+ * por "cliente". "oportunidad" se respeta (un cliente puede volver a comprar).
+ */
+export function protectCustomerStage(stageLabels, customAttributes) {
+	if (!Array.isArray(stageLabels) || !isCustomerContact(customAttributes)) return stageLabels;
+	if (!stageLabels.some(l => PRE_CUSTOMER_LABELS.includes(l))) return stageLabels;
+	return [...new Set([...stageLabels.filter(l => !PRE_CUSTOMER_LABELS.includes(l)), "cliente"])];
+}
+
 // Utilidad para logs de dry-run
 export function logLabelChange(conversationId, currentLabels, newLabels) {
 	if (!LABEL_DRY_RUN) return;
@@ -125,6 +146,7 @@ export async function applyStageLabelsToConversation({ conversationId, stageLabe
 		const conv = await chatwootClient.getConversation(conversationId);
 		current = conv?.labels || [];
 		convStatus = conv?.status || null;
+		stageLabels = protectCustomerStage(stageLabels, conv?.meta?.sender?.custom_attributes);
 	} catch (error) {
 		console.warn(`⚠️ No se pudo obtener conversación ${conversationId}:`, error.message);
 		return null;
