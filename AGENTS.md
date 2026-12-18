@@ -105,6 +105,7 @@ Motor configurable que detecta eventos (por `eventName` en el body de un único 
 
 ## Important Notes
 - **RD Station:** usar solo `src/clients/rdstation.client.js` (`rdStationClient.marketing` para api.rd.services con token compartido y auto-refresh; `rdStationClient.crm` para la API v1 del CRM, base `/api/v1`). No crear otros clientes axios ni renovar el token por fuera.
+- **Logs:** `src/utils/logger.js` (pino). `console.*` se redirige al logger desde `src/bootstrap/logging.js` (primer import de app.js) y cada log de una petición lleva `reqId` (cabecera `x-request-id`). Código nuevo: `logger.info({ datos }, 'mensaje')`. Variables `LOG_LEVEL` y `LOG_FORMAT` (json/pretty). No loguear configs ni errores crudos de axios (llevan tokens): usar `serializeError`.
 - **Teléfonos:** usar solo `src/utils/phone.utils.js` (`normalizePhone` → `+598…`, `normalizeUruguayanPhone` → `598…`, `phoneToDoubleZeroFormats`, `isValidPhone`).
 - Webhook auth tokens are deprecated; use rate limiting instead
 - v2 endpoints use `/api/v2/` prefix (health at `/api/v2/health`)

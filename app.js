@@ -1,5 +1,6 @@
+import './src/bootstrap/logging.js';
 import express from 'express';
-import morgan from 'morgan';
+import { requestLogger } from './src/utils/logger.js';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import { File } from 'node:buffer';
@@ -34,8 +35,9 @@ const port = process.env.PORT || 4001;
 // con reverse proxies (Nginx, Cloudflare, etc.)
 app.set('trust proxy', true);
 
-app.use(morgan('dev'));
 app.use(express.json());
+// Después de express.json: reqId en cada log de la petición (MEJ-09)
+app.use(requestLogger);
 app.use(cors());
 
 // Servir assets estáticos (imágenes de campañas HSM, etc.)
