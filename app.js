@@ -14,7 +14,6 @@ const __dirname = path.dirname(__filename);
 if (!globalThis.File) {
     globalThis.File = File;
 }
-import customAtributesRoutes from './routes/customAtributesRoutes.js';
 import conversationsRoutes from './routes/conversationsRoutes.js';
 import CNS_ConversationsRoutes from './routes/CNS_ConversationsRoutes.js';
 import rdStationRoutes from './routes/rdStationRoutes.js';
@@ -48,7 +47,6 @@ app.get('/', (req, res) => {
 
 
 // Routes V1 (legacy)
-app.use('/api/custom_atributes', customAtributesRoutes); // Crea los Atributos Personalizados y los Lista y Borra en Chatwoot
 app.use('/api/conversations', conversationsRoutes);
 app.use('/api/cns-conversations', CNS_ConversationsRoutes);
 
