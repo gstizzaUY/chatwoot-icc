@@ -13,6 +13,40 @@ const ACCOUNT_ID = process.env.CHATWOOT_ACCOUNT_ID || '2';
 const ROOT_FIELDS = ['name', 'email', 'phone_number', 'identifier'];
 
 /**
+ * Campos de texto libre que cambian en cada conversación (resumen y último
+ * comentario del cliente). Siguen sin sobrescribirse, pero no generan nota:
+ * un "conflicto" en ellos no requiere ninguna decisión humana.
+ */
+const NO_NOTE_FIELDS = ['comments', 'client_comments', 'language'];
+
+/** Equivalencias de país que no son un conflicto real. */
+const COUNTRY_ALIASES = { uy: 'uruguay', ar: 'argentina', br: 'brasil', brazil: 'brasil' };
+
+/** Texto comparable: minúsculas, sin tildes ni espacios sobrantes. */
+const comparable = v => String(v ?? '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/\s+/g, ' ').trim();
+
+/**
+ * true si el valor detectado no difiere de verdad del actual: igual salvo
+ * mayúsculas/tildes, alias de país, o en nombres y lugares uno abrevia al otro
+ * ("Mari" / "Mariana", "Salvo" / "Salvo Rodriguez", "Sosa" / "Jeannette Sosa").
+ */
+function isEquivalent(field, oldValue, newValue) {
+    let a = comparable(oldValue), b = comparable(newValue);
+    if (!a || !b) return false;
+    if (field === 'country') { a = COUNTRY_ALIASES[a] || a; b = COUNTRY_ALIASES[b] || b; }
+    if (a === b) return true;
+    if (['firstname', 'lastname', 'name', 'city', 'state'].includes(field)) {
+        // Cada palabra del valor más corto es el comienzo de alguna palabra del otro
+        const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+        const longWords = long.split(' ');
+        return short.split(' ').every(w => longWords.some(lw => lw.startsWith(w)));
+    }
+    return false;
+}
+
+/**
  * Servicio guard para escrituras de contacto: normaliza teléfonos, aplica la
  * regla fill-only y detecta contactos duplicados en Chatwoot. Devuelve la
  * información a escribir más los conflictos/duplicados para notificar a un humano.
@@ -170,7 +204,15 @@ class ContactWriteGuardService {
     buildConflictNote(conversationId, conflicts) {
         if (!conflicts || conflicts.length === 0) return null;
 
-        const lines = conflicts.map(c => {
+        // Solo los conflictos que un humano tiene que decidir
+        const noteworthy = conflicts.filter(c =>
+            !NO_NOTE_FIELDS.includes(c.field) &&
+            !['null', 'undefined'].includes(comparable(c.new)) &&
+            !isEquivalent(c.field, c.old, c.new)
+        );
+        if (noteworthy.length === 0) return null;
+
+        const lines = noteworthy.map(c => {
             const oldVal = c.old === undefined || c.old === null || c.old === '' ? '(vacío)' : c.old;
             return `- ${c.field}: valor actual "${oldVal}" | detectado en la conversación "${c.new}"`;
         });
@@ -214,6 +256,12 @@ class ContactWriteGuardService {
     async sendPrivateNote(conversationId, content) {
         if (!conversationId || !content) return;
         try {
+            // No repetir una nota idéntica que ya está en la conversación
+            const messages = await chatwootClient.getConversationMessages(conversationId).catch(() => []);
+            if ((messages || []).some(m => m.private && m.content === content)) {
+                console.log(`📝 Guard: nota ya publicada en conversación ${conversationId}, no se repite`);
+                return;
+            }
             await chatwootClient.sendMessage(conversationId, {
                 content,
                 message_type: 'outgoing',
