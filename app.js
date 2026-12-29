@@ -31,7 +31,7 @@ const port = process.env.PORT || 4001;
 // con reverse proxies (Nginx, Cloudflare, etc.)
 app.set('trust proxy', true);
 
-app.use(express.json());
+app.use(express.json({ limit: '2mb' })); // 2 MB: listas de destinatarios de /api/v2/hsm/send
 // Después de express.json: reqId en cada log de la petición (MEJ-09)
 app.use(requestLogger);
 app.use(cors());

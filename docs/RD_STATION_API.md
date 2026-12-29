@@ -337,22 +337,21 @@ Script: backend/scripts/sync-instagram-to-rdstation.js
 RD Station
 ```
 
-### Flujo 6: WhatsApp HSM Campaigns (RD Station → WhatsApp)
+### Flujo 6: Campañas de WhatsApp
 
 ```
-[Disparador externo o manual]
+[Postman u otro cliente, con cabecera x-api-key]
     │
     ▼
-POST /api/v2/hsm/referidos-dia-madre
-POST /api/v2/hsm/promo-expo-bebe-2026
-POST /api/v2/hsm/ciber-lunes-2026
-    │ ... (7+ campanas HSM)
-    │
-    │ 1. Recibe lista de leads (desde RD Station u otra fuente)
-    │ 2. Envia mensajes WhatsApp via Evolution API / Sailbot
+POST /api/v2/hsm/send   (dryRun: true para ver antes qué se enviaría)
+    │ 1. Valida la campaña y normaliza los teléfonos
+    │ 2. Saltea inválidos, repetidos y ya enviados (24 h)
+    │ 3. Envía en segundo plano por Sailbot (plantilla oficial) o Evolution (texto libre)
     ▼
-Evolution API → WhatsApp del cliente
+WhatsApp del cliente   ·   GET /api/v2/hsm/send/:jobId para ver el resultado
 ```
+
+Propiedades del body y ejemplos: `src/routes/v2/hsm.routes.js`. Motor: `src/services/hsm-campaign.service.js`.
 
 ### Flujo 7: Oportunidades CRM
 
@@ -395,8 +394,6 @@ Base: `POST /api/rd-station`
 | `POST` | `/api/rd-station/onboarding/hsm/starter-pack` | `onboardingHsmStarterPack` | Envia WhatsApp HSM para onboarding starter pack. |
 | `POST` | `/api/rd-station/onboarding/:etapa` | `onboarding` | Maneja etapas del onboarding (V1). En D+7 (`/7`) abre ademas una conversacion secundaria en el inbox 76 asignada a Dayana (30) / team ventas. La etapa `cierre-comercial` abre SOLO esa conversacion de iChef Center. |
 | `POST` | `/api/rd-station/onboarding-provisorio/:etapa` | `onboarding` | Version provisoria del onboarding. |
-| `POST` | `/api/rd-station/hsm/webinar-vitel-tone` | `hsmWebinar` | Envia WhatsApp HSM para webinar Vitel Tone. |
-| `POST` | `/api/rd-station/hsm/evolution/saludo-fin-ano-2025` | `saludoFinAno2025` | Envia WhatsApp HSM para saludo fin de ano 2025. |
 | `POST` | `/api/rd-station/nh2025101735` | `actualizacionFirmwareNh2025101735` | Notifica actualizacion de firmware via Chatwoot/WhatsApp. |
 
 **Onboarding D+7 (doble conversacion):** ademas de la conversacion principal (inbox 14 o

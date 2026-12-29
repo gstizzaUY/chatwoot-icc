@@ -35,7 +35,7 @@ router.use('/webhooks', webhookRoutes);
 // Debug endpoints (solo para desarrollo/testing)
 router.use('/debug', debugRoutes);
 
-// HSM - Campañas de mensajes masivos por WhatsApp (Evolution API)
+// HSM - Envío genérico de campañas de WhatsApp (Sailbot o Evolution) y confirmación de pedidos web
 router.use('/hsm', hsmRoutes);
 
 // Comunidad iChef Lovers - Solicitudes desde el Portal de Recetas

@@ -78,6 +78,13 @@ Motor configurable que detecta eventos (por `eventName` en el body de un único 
 - **Acciones**: `src/services/triggers/trigger-actions.js` — `createConversation` (busca/crea contacto en Chatwoot + RD Station, completa `tiene_ichef`/`id_robot`/`version_del_firmware`, reutiliza/reabre/crea conversación según `reuseMode`, nota privada, marca no leída)
 - **Entrada**: `src/controllers/triggersEventos.controller.js` — adaptador HTTP (valida eventName+email → 202 → engine)
 
+## Campañas de WhatsApp (envío genérico)
+`POST /api/v2/hsm/send` (cabecera `x-api-key` = `HSM_API_KEY`) envía una campaña saliente definida en el body: `provider` `sailbot` (API oficial de Meta, plantilla aprobada + variables) o `evolution` (texto libre), `media` opcional (imagen/documento/video), `recipients` o `leads` de RD, `{{campo}}` por destinatario, `dryRun` para ver qué se enviaría. Responde 202 con `jobId`; estado en `GET /api/v2/hsm/send/:jobId`. No se crean controladores por campaña.
+- **Propiedades y ejemplos:** `src/routes/v2/hsm.routes.js`. **Motor:** `src/services/hsm-campaign.service.js`.
+- **Variables:** `HSM_API_KEY`, `SAILBOT_HSM_AUTH`, `SAILBOT_HSM_FROM`, `EVOLUTION_APIKEY`, `EVOLUTION_INSTANCE`.
+- Dedupe campaña+teléfono 24 h y estado de envíos en memoria (se pierden al reiniciar, BUG-08).
+- Aparte siguen `/api/v2/hsm/confirmacion-pedido-web` (WooCommerce) y `/api/rd-station/onboarding/hsm/starter-pack`.
+
 ## Demo Agendada (registro-demo)
 `POST /api/rd-station/registro-demo` (V1, `controllers/rdStationControllers.js`) registra contacto + evento de conversión en RD Station y, además, abre/reutiliza una conversación de seguimiento en Chatwoot:
 - **Canal:** inbox 76 (iChef Center Wpp, `INBOXES.CENTER_WPP`), assignee 14 (Melany Fulco), team 2 (ventas), etiqueta `demo`.
