@@ -84,7 +84,7 @@ Motor configurable que detecta eventos (por `eventName` en el body de un único 
 `POST /api/v2/hsm/send` (cabecera `x-api-key` = `HSM_API_KEY`) envía una campaña saliente definida en el body: `provider` `sailbot` (API oficial de Meta, plantilla aprobada + variables) o `evolution` (texto libre), `media` opcional (imagen/documento/video), `recipients` o `leads` de RD, `{{campo}}` por destinatario, `dryRun` para ver qué se enviaría. Responde 202 con `jobId`; estado en `GET /api/v2/hsm/send/:jobId`. No se crean controladores por campaña.
 - **Propiedades y ejemplos:** `src/routes/v2/hsm.routes.js`. **Motor:** `src/services/hsm-campaign.service.js`.
 - **Variables:** `HSM_API_KEY`, `SAILBOT_HSM_AUTH`, `SAILBOT_HSM_FROM`, `EVOLUTION_APIKEY`, `EVOLUTION_INSTANCE`.
-- Dedupe campaña+teléfono 24 h y estado de envíos en memoria (se pierden al reiniciar, BUG-08).
+- Dedupe campaña+teléfono 24 h y estado de los últimos 50 envíos en `data/hsm_state.json` (`HSM_STATE_FILE`): sobreviven a reinicios; a redeploys solo si `/app/data` es un volumen en Easypanel. Un envío cortado por un reinicio queda `interrupted`; repetir la petición manda solo a los que faltaban. Teléfonos de un envío en curso se saltan como `in_progress`.
 - Aparte siguen `/api/v2/hsm/confirmacion-pedido-web` (WooCommerce) y `/api/rd-station/onboarding/hsm/starter-pack`.
 
 ## Demo Agendada (registro-demo)

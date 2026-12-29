@@ -88,7 +88,14 @@ router.post('/send', requireHsmApiKey, sendCampaign);
  * GET /api/v2/hsm/send/:jobId
  *
  * Estado de un envío: enviados, fallidos, salteados y el detalle por
- * teléfono. Cabecera x-api-key. Se guardan los últimos 50 envíos en memoria.
+ * teléfono. Cabecera x-api-key. Se guardan los últimos 50 envíos en
+ * data/hsm_state.json (HSM_STATE_FILE), así que sobreviven a un reinicio.
+ *
+ * status: "running", "finished" o "interrupted" (el HUB se reinició durante
+ * el envío: repetir la misma petición manda solo a los que faltaban).
+ * Motivos de salteo en details[].reason: invalid_phone, duplicate_in_request,
+ * already_sent (misma campaña y teléfono dentro de HSM_DEDUPE_TTL_MS) e
+ * in_progress (otro envío de la misma campaña lo está mandando ahora).
  */
 router.get('/send/:jobId', requireHsmApiKey, getCampaignStatus);
 

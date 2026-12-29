@@ -25,12 +25,26 @@
  *  - EVOLUTION_API_URL     Default: https://evolution-evolution.5vsa59.easypanel.host
  *  - EVOLUTION_INSTANCE    Default: "iChef Center Wpp"
  *  - HSM_DEDUPE_TTL_MS     Ventana para no repetir campaña+teléfono. Default 24 h.
+ *  - HSM_STATE_FILE        Archivo donde se guardan los envíos hechos y el
+ *                          estado de los últimos 50 envíos. Default:
+ *                          data/hsm_state.json.
  *
- * Límites: la deduplicación y el estado de los envíos viven en memoria: se
- * pierden al reiniciar el HUB (BUG-08).
+ * Persistencia (BUG-08): cada teléfono enviado y el estado de cada envío se
+ * guardan en HSM_STATE_FILE y se vuelven a leer al arrancar, así que un
+ * reinicio no borra la deduplicación. Si el HUB se reinicia en medio de un
+ * envío, ese envío queda "interrupted" con lo que llegó a mandar: se puede
+ * repetir la misma petición y solo sale a los que faltaban. Mientras un envío
+ * está en curso, sus teléfonos quedan reservados y otra petición de la misma
+ * campaña los salta ("in_progress").
+ * Para que sobreviva a un redeploy, /app/data tiene que ser un volumen en
+ * Easypanel; sin volumen, sobrevive a reinicios pero no a redeploys. Pensado
+ * para una sola instancia del HUB.
  */
 import axios from 'axios';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { normalizeUruguayanPhone } from '../utils/phone.utils.js';
 import logger, { serializeError } from '../utils/logger.js';
 
@@ -45,7 +59,96 @@ const MAX_JOBS_KEPT = 50;
 const DEDUPE_TTL_MS = Number(process.env.HSM_DEDUPE_TTL_MS || 24 * 60 * 60 * 1000);
 
 const sentRegistry = new Map(); // "campaña:teléfono" -> timestamp
+const inFlight = new Map(); // "campaña:teléfono" -> jobId, mientras el envío está en curso
 const jobs = new Map(); // jobId -> estado del envío
+
+// ------------------------------------------------------------------
+// Persistencia (BUG-08)
+// ------------------------------------------------------------------
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const STATE_FILE = process.env.HSM_STATE_FILE || path.resolve(__dirname, '..', '..', 'data', 'hsm_state.json');
+// Cada envío se anota al instante en este log (una línea por teléfono), así
+// una caída brusca no hace volver a mandar a nadie. El estado completo se
+// escribe agrupado y, al escribirlo, el log se vacía.
+const SENT_LOG = `${STATE_FILE}.sent.log`;
+const SAVE_DEBOUNCE_MS = 1000;
+let saveTimer = null;
+
+function recordSent(key, ts) {
+    sentRegistry.set(key, ts);
+    try {
+        fs.mkdirSync(path.dirname(SENT_LOG), { recursive: true });
+        fs.appendFileSync(SENT_LOG, JSON.stringify({ k: key, ts }) + '\n');
+    } catch (err) {
+        log.error({ file: SENT_LOG, err: serializeError(err) }, 'No se pudo anotar un envío de campaña WhatsApp');
+    }
+}
+
+function replaySentLog(now) {
+    if (!fs.existsSync(SENT_LOG)) return;
+    for (const line of fs.readFileSync(SENT_LOG, 'utf-8').split('\n')) {
+        if (!line.trim()) continue;
+        try {
+            const { k, ts } = JSON.parse(line);
+            if (k && typeof ts === 'number' && now - ts <= DEDUPE_TTL_MS) sentRegistry.set(k, ts);
+        } catch { /* línea cortada por una caída: se ignora */ }
+    }
+}
+
+function loadState() {
+    try {
+        if (!fs.existsSync(STATE_FILE)) {
+            replaySentLog(Date.now());
+            if (sentRegistry.size) saveStateNow();
+            return;
+        }
+        const raw = JSON.parse(fs.readFileSync(STATE_FILE, 'utf-8'));
+        const now = Date.now();
+        for (const [k, ts] of Object.entries(raw.sent || {})) {
+            if (typeof ts === 'number' && now - ts <= DEDUPE_TTL_MS) sentRegistry.set(k, ts);
+        }
+        replaySentLog(now);
+        let interrupted = 0;
+        for (const job of Array.isArray(raw.jobs) ? raw.jobs : []) {
+            if (!job || !job.id) continue;
+            if (job.status === 'running') {
+                job.status = 'interrupted';
+                job.finishedAt = job.finishedAt || new Date().toISOString();
+                interrupted += 1;
+            }
+            jobs.set(job.id, job);
+        }
+        while (jobs.size > MAX_JOBS_KEPT) jobs.delete(jobs.keys().next().value);
+        log.info({ file: STATE_FILE, sent: sentRegistry.size, jobs: jobs.size, interrupted }, 'Estado de campañas WhatsApp cargado');
+        saveStateNow(); // incorpora el log de envíos y marca los interrumpidos
+    } catch (err) {
+        log.error({ file: STATE_FILE, err: serializeError(err) }, 'No se pudo leer el estado de campañas WhatsApp; se arranca vacío');
+    }
+}
+
+function saveStateNow() {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    try {
+        fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
+        const data = { savedAt: new Date().toISOString(), sent: Object.fromEntries(sentRegistry), jobs: [...jobs.values()] };
+        const tmp = `${STATE_FILE}.tmp`;
+        fs.writeFileSync(tmp, JSON.stringify(data));
+        fs.renameSync(tmp, STATE_FILE); // reemplazo atómico: nunca queda un archivo a medio escribir
+        fs.rmSync(SENT_LOG, { force: true }); // ya está todo en el estado
+    } catch (err) {
+        log.error({ file: STATE_FILE, err: serializeError(err) }, 'No se pudo guardar el estado de campañas WhatsApp');
+    }
+}
+
+/** Agrupa escrituras: como mucho una por segundo durante un envío. */
+function saveState() {
+    if (saveTimer) return;
+    saveTimer = setTimeout(saveStateNow, SAVE_DEBOUNCE_MS);
+    saveTimer.unref?.();
+}
+
+loadState();
 
 // ------------------------------------------------------------------
 // Destinatarios
@@ -222,7 +325,9 @@ function sentRecently(campaign, phone) {
 
 function cleanupRegistry() {
     const now = Date.now();
-    for (const [k, ts] of sentRegistry) if (now - ts > DEDUPE_TTL_MS) sentRegistry.delete(k);
+    let removed = 0;
+    for (const [k, ts] of sentRegistry) if (now - ts > DEDUPE_TTL_MS) { sentRegistry.delete(k); removed += 1; }
+    if (removed) saveState();
 }
 setInterval(cleanupRegistry, 60 * 60 * 1000).unref();
 
@@ -246,6 +351,11 @@ export function prepareCampaign(c) {
             continue;
         }
         seen.add(r.phone);
+        const runningJob = inFlight.get(dedupeKey(c.campaign, r.phone));
+        if (runningJob) {
+            skipped.push({ phone: r.phone, reason: 'in_progress', jobId: runningJob });
+            continue;
+        }
         const ts = c.dedupe ? sentRecently(c.campaign, r.phone) : null;
         if (ts) {
             skipped.push({ phone: r.phone, reason: 'already_sent', sentAt: new Date(ts).toISOString() });
@@ -293,6 +403,8 @@ export function startCampaign(c) {
     };
     jobs.set(job.id, job);
     while (jobs.size > MAX_JOBS_KEPT) jobs.delete(jobs.keys().next().value);
+    for (const r of toSend) inFlight.set(dedupeKey(c.campaign, r.phone), job.id);
+    saveStateNow();
 
     log.info({ jobId: job.id, campaign: c.campaign, provider: c.provider, total: job.total, toSend: job.toSend, skipped: job.skipped }, 'Campaña WhatsApp iniciada');
 
@@ -301,9 +413,10 @@ export function startCampaign(c) {
         for (let i = 0; i < toSend.length; i++) {
             const r = toSend[i];
             const { url, body } = buildRequest(c, r);
+            const key = dedupeKey(c.campaign, r.phone);
             try {
                 await axios.post(url, body, { headers, timeout: 30000 });
-                sentRegistry.set(dedupeKey(c.campaign, r.phone), Date.now());
+                recordSent(key, Date.now());
                 job.sent += 1;
                 job.details.push({ phone: r.phone, status: 'sent' });
             } catch (err) {
@@ -312,10 +425,13 @@ export function startCampaign(c) {
                 job.details.push({ phone: r.phone, status: 'failed', httpStatus: status, error: err.response?.data?.message || err.message });
                 log.warn({ jobId: job.id, campaign: c.campaign, phone: r.phone, httpStatus: status, err: serializeError(err) }, 'Falló un envío de la campaña');
             }
+            inFlight.delete(key);
+            saveState();
             if (i < toSend.length - 1) await sleep(c.delayMs);
         }
         job.status = 'finished';
         job.finishedAt = new Date().toISOString();
+        saveStateNow();
         log.info({ jobId: job.id, campaign: c.campaign, sent: job.sent, failed: job.failed, skipped: job.skipped }, 'Campaña WhatsApp terminada');
     });
 
