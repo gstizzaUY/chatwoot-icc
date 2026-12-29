@@ -384,17 +384,11 @@ Base: `POST /api/rd-station`
 
 | Metodo | Ruta | Controlador | Proposito |
 |--------|------|-------------|-----------|
-| `POST` | `/api/rd-station/` | - | Echo — devuelve los datos recibidos |
 | `POST` | `/api/rd-station/registro-demo` | `registrarDemo` | Registra una demo: busca/crea contacto + envia evento de conversion (`demo` o `demo-antel`). |
-| `POST` | `/api/rd-station/expo-dgusto` | `expoDgusto` | Procesa leads del evento Expo D'Gusto. |
-| `POST` | `/api/rd-station/lead-popup-tonga` | `leadPopupTonga` | Procesa leads del popup landing iChef x Tonga. |
-| `POST` | `/api/rd-station/test-conversion-event` | `testConversionEvent` | Endpoint de testing para eventos de conversion. |
 | `GET` | `/api/rd-station/status` | - | Estado del sistema: credenciales, circuit breaker, health. Responde 200 si healthy, 503 si unhealthy. |
 | `POST` | `/api/rd-station/reload-credentials` | - | Recarga credenciales desde variables de entorno. |
 | `POST` | `/api/rd-station/onboarding/hsm/starter-pack` | `onboardingHsmStarterPack` | Envia WhatsApp HSM para onboarding starter pack. |
 | `POST` | `/api/rd-station/onboarding/:etapa` | `onboarding` | Maneja etapas del onboarding (V1). En D+7 (`/7`) abre ademas una conversacion secundaria en el inbox 76 asignada a Dayana (30) / team ventas. La etapa `cierre-comercial` abre SOLO esa conversacion de iChef Center. |
-| `POST` | `/api/rd-station/onboarding-provisorio/:etapa` | `onboarding` | Version provisoria del onboarding. |
-| `POST` | `/api/rd-station/nh2025101735` | `actualizacionFirmwareNh2025101735` | Notifica actualizacion de firmware via Chatwoot/WhatsApp. |
 
 **Onboarding D+7 (doble conversacion):** ademas de la conversacion principal (inbox 14 o
 `lead.inbox_id`, Neiff Cardozo / team 4), se abre una conversacion secundaria en el inbox

@@ -3,33 +3,16 @@ import {
     registrarDemo,
     getCredentialsStatus,
     getCircuitBreakerStatus,
-    initializeCredentials,
-    testConversionEvent,
-    expoDgusto,
-    leadPopupTonga
+    initializeCredentials
 } from '../controllers/rdStationControllers.js';
 import onboarding from '../controllers/onboardingController.js';
 import onboardingHsmStarterPack from '../controllers/onboardingHsmController.js';
-import { actualizacionFirmwareNh2025101735 } from '../controllers/rdStationControllers.js';
 
 const router = express.Router();
 
-router.post('/', (req, res) => {
-    console.log('datos recibidos en /api/rd-station:', req.body);
-    res.status(200).json({ success: true, message: 'Datos recibidos correctamente' });
-});
 
 // Endpoints principales
 router.post('/registro-demo', registrarDemo);
-
-// Endpoint para Expo D'Gusto
-router.post('/expo-dgusto', expoDgusto);
-
-// Endpoint para popup landing iChef x Tonga Reyno
-router.post('/lead-popup-tonga', leadPopupTonga);
-
-// Endpoint de test para eventos de conversión
-router.post('/test-conversion-event', testConversionEvent);
 
 // Endpoint de debugging para verificar estado del sistema
 router.get('/status', (req, res) => {
@@ -91,11 +74,5 @@ router.post('/reload-credentials', (req, res) => {
 // IMPORTANTE: Las rutas más específicas deben ir PRIMERO
 router.post('/onboarding/hsm/starter-pack', onboardingHsmStarterPack);
 router.post('/onboarding/:etapa', onboarding);
-router.post('/onboarding-provisorio/:etapa', onboarding);
-
-
-
-router.post('/nh2025101735', actualizacionFirmwareNh2025101735);
-
 
 export default router;
