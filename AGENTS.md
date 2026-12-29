@@ -28,7 +28,6 @@ npm start     # Production start
 ## Integrations
 - **Chatwoot**: Contact/conversation management + webhooks (message_created, conversation_status_changed)
 - **RD Station**: CRM integration with OAuth2 auto-refresh
-- **InConcert**: Contact sync
 - **Evolution API**: WhatsApp (HSM campaigns)
 - **OpenAI**: Multi-agent AI system (GPT-4o-mini) + Whisper-1 (audio transcription) + GPT-4o Vision (image analysis)
 

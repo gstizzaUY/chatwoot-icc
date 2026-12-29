@@ -1,7 +1,5 @@
 import express from 'express';
 import { 
-    importarContactos, 
-    actualizarContacto, 
     registrarDemo,
     getCredentialsStatus,
     getCircuitBreakerStatus,
@@ -24,8 +22,6 @@ router.post('/', (req, res) => {
 });
 
 // Endpoints principales
-router.post('/importar-contactos', importarContactos);
-router.post('/actualizar-contacto', actualizarContacto);
 router.post('/registro-demo', registrarDemo);
 
 // Endpoint para Expo D'Gusto

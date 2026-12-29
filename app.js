@@ -14,14 +14,10 @@ const __dirname = path.dirname(__filename);
 if (!globalThis.File) {
     globalThis.File = File;
 }
-import contactsRoutes from './routes/contactsRoutes.js';
 import customAtributesRoutes from './routes/customAtributesRoutes.js';
-import dealsRoutes from './routes/dealsRoutes.js';
 import conversationsRoutes from './routes/conversationsRoutes.js';
 import CNS_ConversationsRoutes from './routes/CNS_ConversationsRoutes.js';
-import inconcertRoutes from './routes/inconcertRoutes.js';
 import rdStationRoutes from './routes/rdStationRoutes.js';
-import rdStationToInconcertRoutes from './routes/rdStationToInconcertRoutes.js';
 import exportConversationsRoutes from './routes/exportConversationsRoutes.js';
 // V2 Routes
 import v2Routes from './src/routes/v2/index.js';
@@ -52,16 +48,12 @@ app.get('/', (req, res) => {
 
 
 // Routes V1 (legacy)
-app.use('/api/contacts', contactsRoutes); // Importación masiva de contactos desde inConcert a Chatwoot, Crea Contactos Nuevos desde ICC, Actualiza y Borra Contactos en Chatwoot desde inConcert
 app.use('/api/custom_atributes', customAtributesRoutes); // Crea los Atributos Personalizados y los Lista y Borra en Chatwoot
-app.use('/api/deals', dealsRoutes); // Desde inConcert a Chatwoot: Importa masivamente las oportunidades, Crea Nuevas Oportunidades, Actualiza Oportunidades en Chatwoot
 app.use('/api/conversations', conversationsRoutes);
 app.use('/api/cns-conversations', CNS_ConversationsRoutes);
-app.use('/api/inconcert', inconcertRoutes); // Rutas de InConcert
 
 
-app.use('/api/rd-station', rdStationRoutes); // Importación masiva desde InConcert a RD Station, Actualiza Contactos en RD Station, Registra Demos en RD Station
-app.use('/api/rd-to-inconcert', rdStationToInconcertRoutes); // Crea los Contactos en inConcert desde RD Station
+app.use('/api/rd-station', rdStationRoutes); // Registra demos y eventos en RD Station, onboarding y HSM
 
 app.use('/api/export', exportConversationsRoutes); // Exportación de conversaciones a Excel
 

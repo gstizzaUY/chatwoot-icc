@@ -19,16 +19,15 @@ El **chatwoot-icc-app** actua como un hub central de integracion que conecta los
 |---------|-----|---------------------|
 | **RD Station** | CRM + CDP (Marketing Automation) | Bidireccional |
 | **Chatwoot** | Customer Service / Conversaciones | Bidireccional |
-| **InConcert** | Contact Center / CRM legacy | Entrada (origen de datos) |
 | **Evolution API / Sailbot** | WhatsApp (mensajeria HSM) | Salida (campanas) |
 | **OpenAI (GPT-4o-mini)** | AI Agents (analisis de conversaciones) | Interno |
 | **WooCommerce** | E-commerce (notificaciones de pedidos) | Entrada |
 
 ```
-┌──────────────┐     ┌─────────────────────┐     ┌──────────────┐
-│  InConcert   │────▶│  chatwoot-icc-app   │◀───▶│  RD Station  │
-│  (CRM leg.)  │     │  (Integration Hub)  │     │  (CRM + CDP) │
-└──────────────┘     └──────┬──────┬───────┘     └──────────────┘
+                     ┌─────────────────────┐     ┌──────────────┐
+                     │  chatwoot-icc-app   │◀───▶│  RD Station  │
+                     │  (Integration Hub)  │     │  (CRM + CDP) │
+                     └──────┬──────┬───────┘     └──────────────┘
                             │      │
                    ┌────────┘      └────────┐
                    ▼                        ▼
@@ -266,8 +265,6 @@ Controlador monolitico (~2400 lineas) que contiene:
 - **`createContact()`**: Crea contacto con +50 campos personalizados y validacion de opciones predefinidas. Luego sincroniza con Chatwoot.
 - **`updateContact()`**: Actualiza contacto por UUID con validacion de campos. Luego sincroniza con Chatwoot.
 - **`createConversionEvent()`**: Envia evento de conversion con datos de demo.
-- **`importarContactos()`**: Handler de ruta que busca o crea contacto, y condicionalmente registra evento de demo.
-- **`actualizarContacto()`**: Handler de ruta que actualiza contacto desde webhook de InConcert.
 - **`registrarDemo()`**: Handler que procesa registros de demo (crea/actualiza contacto + evento).
 - **Circuit breaker**: 5 fallos consecutivos de servidor → bloquea requests por 5 minutos.
 - **Retry con backoff**: Maximo 5 reintentos con delay exponencial (1s → 2s → 4s → 8s → 16s, max 30s).
@@ -277,7 +274,6 @@ Controlador monolitico (~2400 lineas) que contiene:
 
 | Controlador | Proposito |
 |-------------|-----------|
-| `controllers/rdStationToInconcertControllers.js` | Recibe leads de RD Station y los reenvia a InConcert |
 | `controllers/rdOpportunityController.js` | CRUD de oportunidades en el CRM de RD Station |
 | `controllers/registerContactController.js` | Registra contactos en RD Station desde eventos de Chatwoot |
 | `controllers/referidosController.js` | Logica de referidos (lee/escribe `cf_referidos` en RD Station) |
@@ -296,28 +292,6 @@ Controlador monolitico (~2400 lineas) que contiene:
 
 ## Flujos de Datos entre Sistemas
 
-### Flujo 1: InConcert → RD Station (Importacion de contactos)
-
-```
-InConcert (CRM legacy)
-    │ webhook: contact_created / contact_updated
-    ▼
-POST /api/rd-station/importar-contactos
-POST /api/rd-station/actualizar-contacto
-    │
-    │ 1. Buscar contacto en RD Station por email
-    │ 2. Si existe → PATCH /platform/contacts/uuid:{uuid}
-    │ 3. Si no existe → POST /platform/contacts
-    │ 4. Si tiene Demo_Fecha_Hora futura → POST /platform/events (conversion)
-    │
-    ▼
-RD Station (CRM + CDP)
-    │
-    │ (syncContactToChatwoot: crear/actualizar en Chatwoot tambien)
-    ▼
-Chatwoot
-```
-
 ### Flujo 2: Chatwoot → RD Station (Cierre de conversacion)
 
 ```
@@ -335,21 +309,6 @@ POST /api/v2/webhooks/chatwoot/conversation-status-changed
     │       - syncRDStation(): Upsert en RD Station + evento conversion-closed
     ▼
 RD Station (contacto actualizado + evento de conversion)
-```
-
-### Flujo 3: RD Station → InConcert (Leads inbound)
-
-```
-RD Station (automatizacion)
-    │ webhook saliente configurado en RD
-    ▼
-POST /api/rd-to-inconcert/masterclass-sushi
-POST /api/rd-to-inconcert/demo-online
-    │
-    │ Transforma datos de RD Station a formato InConcert
-    │ POST a INCONCERT_URL con serviceToken y contactData
-    ▼
-InConcert (crea/actualiza contacto para gestion SDR)
 ```
 
 ### Flujo 4: RD Station → Chatwoot (Conversion entrante)
@@ -398,7 +357,7 @@ Evolution API → WhatsApp del cliente
 ### Flujo 7: Oportunidades CRM
 
 ```
-[InConcert o manual]
+[Manual]
     │
     ▼
 POST /api/conversations/create-opportunity
@@ -427,8 +386,6 @@ Base: `POST /api/rd-station`
 | Metodo | Ruta | Controlador | Proposito |
 |--------|------|-------------|-----------|
 | `POST` | `/api/rd-station/` | - | Echo — devuelve los datos recibidos |
-| `POST` | `/api/rd-station/importar-contactos` | `importarContactos` | Importa/actualiza contacto en RD Station desde InConcert. Si tiene demo futura, registra evento de conversion. Sincroniza con Chatwoot. |
-| `POST` | `/api/rd-station/actualizar-contacto` | `actualizarContacto` | Actualiza contacto en RD Station desde webhook de InConcert. Si no existe, lo crea. Registra evento de demo si aplica. |
 | `POST` | `/api/rd-station/registro-demo` | `registrarDemo` | Registra una demo: busca/crea contacto + envia evento de conversion (`demo` o `demo-antel`). |
 | `POST` | `/api/rd-station/expo-dgusto` | `expoDgusto` | Procesa leads del evento Expo D'Gusto. |
 | `POST` | `/api/rd-station/lead-popup-tonga` | `leadPopupTonga` | Procesa leads del popup landing iChef x Tonga. |
@@ -455,13 +412,6 @@ con la misma nota privada. No crea la conversacion principal (Manual Wpp / Exper
 `new`: crea siempre una conversacion nueva, sin reutilizar ni tocar conversaciones existentes de
 otros agentes. La respuesta trae `conversationId: null` (no hay principal),
 `secondaryConversationId` y `secondaryConversationAction: "created"`.
-
-### V1 — `/api/rd-to-inconcert/*`
-
-| Metodo | Ruta | Controlador | Proposito |
-|--------|------|-------------|-----------|
-| `POST` | `/api/rd-to-inconcert/masterclass-sushi` | `masterSushi` | Recibe leads de RD Station y los reenvia a InConcert para la campana Masterclass Sushi. |
-| `POST` | `/api/rd-to-inconcert/demo-online` | `demoOnline` | Recibe leads de RD Station y los reenvia a InConcert para Demo Online. |
 
 ### V1 — `/api/conversations/*` (rutas relacionadas con RD Station)
 
@@ -504,7 +454,7 @@ Lista completa de campos personalizados mapeados en el proyecto:
 
 | Campo RD Station | Origen | Descripcion |
 |------------------|--------|-------------|
-| `cf_id_inconcert` | InConcert | ID del contacto en InConcert |
+| `cf_id_inconcert` | InConcert (histórico) | ID del contacto en InConcert. El HUB ya no lo escribe. |
 | `cf_tiene_ichef` | Chatwoot / InConcert | Indica si el contacto tiene el producto iChef (Si/No). Protegido: nunca retrocede. |
 | `cf_id_equipo` | Chatwoot / InConcert | ID del equipo iChef |
 | `cf_stage` | InConcert / Chatwoot | Etapa del lead en el funnel (lead / mql / sql / opportunity / customer). Cliente = `customer`. Nunca retrocede. |
