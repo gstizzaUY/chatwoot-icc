@@ -10,6 +10,8 @@
  *   77 iChef Comercial Wpp  (Channel::Api)      — antes 48 (y 45)
  *   78 iChef Marty Wpp      (Channel::Whatsapp) — antes 23
  *   68 Sellers Oportunidades (Channel::Api)
+ *   38 Experiencias iChef Wpp (Channel::Api) — onboarding, Comunidad Lovers, eventos del Portal
+ *   14 Manual Wpp            (Channel::Api) — onboarding si el lead no trae inbox
  */
 import dotenv from 'dotenv';
 
@@ -24,7 +26,9 @@ export const INBOXES = Object.freeze({
     CENTER_WPP: toInboxId(process.env.CHATWOOT_INBOX_CENTER_WPP, 76),
     MARTY_WPP: toInboxId(process.env.CHATWOOT_INBOX_MARTY_WPP, 78),
     COMERCIAL_WPP: toInboxId(process.env.CHATWOOT_INBOX_COMERCIAL_WPP, 77),
-    SELLER_OPPORTUNITIES: toInboxId(process.env.CHATWOOT_SELLER_OPPORTUNITIES_INBOX_ID, 68)
+    SELLER_OPPORTUNITIES: toInboxId(process.env.CHATWOOT_SELLER_OPPORTUNITIES_INBOX_ID, 68),
+    EXPERIENCIAS_WPP: toInboxId(process.env.CHATWOOT_INBOX_EXPERIENCIAS_WPP, 38),
+    MANUAL_WPP: toInboxId(process.env.CHATWOOT_INBOX_MANUAL_WPP, 14)
 });
 
 /** Nombre de la variable de entorno de cada inbox (para logs de validación). */
@@ -32,7 +36,9 @@ export const INBOX_ENV_VARS = Object.freeze({
     CENTER_WPP: 'CHATWOOT_INBOX_CENTER_WPP',
     MARTY_WPP: 'CHATWOOT_INBOX_MARTY_WPP',
     COMERCIAL_WPP: 'CHATWOOT_INBOX_COMERCIAL_WPP',
-    SELLER_OPPORTUNITIES: 'CHATWOOT_SELLER_OPPORTUNITIES_INBOX_ID'
+    SELLER_OPPORTUNITIES: 'CHATWOOT_SELLER_OPPORTUNITIES_INBOX_ID',
+    EXPERIENCIAS_WPP: 'CHATWOOT_INBOX_EXPERIENCIAS_WPP',
+    MANUAL_WPP: 'CHATWOOT_INBOX_MANUAL_WPP'
 });
 
 export default INBOXES;

@@ -1,4 +1,6 @@
 import dotenv from 'dotenv';
+import { INBOXES } from '../../config/inboxes.js';
+import { AGENTS, TEAMS } from '../../config/chatwoot.js';
 dotenv.config();
 
 // ============================================================
@@ -91,9 +93,9 @@ export const triggerRules = [
         repeatWindowMs: 0,
         action: {
             type: 'createConversation',
-            inboxId: 38,
-            assigneeId: 19,
-            teamId: 4,
+            inboxId: INBOXES.EXPERIENCIAS_WPP,
+            assigneeId: AGENTS.ONBOARDING,
+            teamId: TEAMS.SATISFACCION,
             reuseMode: 'reopen',
             createContactIfMissing: true,
             syncRD: true,
@@ -107,9 +109,9 @@ export const triggerRules = [
         repeatWindowMs: 0,
         action: {
             type: 'createConversation',
-            inboxId: 38,
-            assigneeId: 19,
-            teamId: 4,
+            inboxId: INBOXES.EXPERIENCIAS_WPP,
+            assigneeId: AGENTS.ONBOARDING,
+            teamId: TEAMS.SATISFACCION,
             reuseMode: 'reopen',
             createContactIfMissing: true,
             syncRD: true,

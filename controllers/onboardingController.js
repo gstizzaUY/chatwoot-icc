@@ -2,6 +2,7 @@ import axios from 'axios';
 import dotenv from 'dotenv';
 import onboardingHsmStarterPack from './onboardingHsmController.js';
 import { INBOXES } from '../src/config/inboxes.js';
+import { CHATWOOT_ACCOUNT_ID, AGENTS, TEAMS } from '../src/config/chatwoot.js';
 import { findChatwootContact, createChatwootContact } from '../src/services/chatwoot-contact-lookup.service.js';
 
 dotenv.config();
@@ -42,8 +43,8 @@ const ETAPAS_CONFIG = {
         // Conversación adicional que se abre SOLO en D+7 (la principal no cambia)
         secondaryConversation: {
             inboxId: INBOXES.CENTER_WPP, // iChef Center Wpp
-            assigneeId: 30,     // Dayana Da Silva
-            teamId: 2,          // ventas
+            assigneeId: AGENTS.CIERRE_COMERCIAL, // Dayana Da Silva
+            teamId: TEAMS.VENTAS,
             message: 'Cierre comercial / Compartir Experiencia iChef',
             private: true,
             reuseMode: 'reopen'
@@ -86,8 +87,8 @@ const ETAPAS_CONFIG = {
         primaryDisabled: true,
         secondaryConversation: {
             inboxId: INBOXES.CENTER_WPP, // iChef Center Wpp
-            assigneeId: 30,     // Dayana Da Silva
-            teamId: 2,          // ventas
+            assigneeId: AGENTS.CIERRE_COMERCIAL, // Dayana Da Silva
+            teamId: TEAMS.VENTAS,
             message: 'Cierre comercial / Compartir Experiencia iChef',
             private: true,
             reuseMode: 'new'    // crea siempre una conversación nueva
@@ -127,7 +128,7 @@ const getEtapaConfig = (etapa) => {
  */
 const addPrivateNote = async (conversationId, config) => {
     await axios.post(
-        `${chatwoot_url}/api/v1/accounts/2/conversations/${conversationId}/messages`,
+        `${chatwoot_url}/api/v1/accounts/${CHATWOOT_ACCOUNT_ID}/conversations/${conversationId}/messages`,
         {
             content: config.message,
             message_type: 'outgoing',
@@ -138,7 +139,7 @@ const addPrivateNote = async (conversationId, config) => {
 
     try {
         await axios.post(
-            `${chatwoot_url}/api/v1/accounts/2/conversations/${conversationId}/unread`,
+            `${chatwoot_url}/api/v1/accounts/${CHATWOOT_ACCOUNT_ID}/conversations/${conversationId}/unread`,
             {},
             { headers: chatwootHeaders }
         );
@@ -159,7 +160,7 @@ const ensureAssignment = async (conversation, config) => {
     }
 
     await axios.post(
-        `${chatwoot_url}/api/v1/accounts/2/conversations/${conversation.id}/assignments`,
+        `${chatwoot_url}/api/v1/accounts/${CHATWOOT_ACCOUNT_ID}/conversations/${conversation.id}/assignments`,
         {
             assignee_id: config.assigneeId,
             team_id: config.teamId
@@ -178,7 +179,7 @@ const resolveSecondaryConversation = async (contactId, config) => {
 
     if (mode !== 'new') {
         const conversationsResp = await axios.get(
-            `${chatwoot_url}/api/v1/accounts/2/contacts/${contactId}/conversations`,
+            `${chatwoot_url}/api/v1/accounts/${CHATWOOT_ACCOUNT_ID}/contacts/${contactId}/conversations`,
             { headers: chatwootHeaders }
         );
 
@@ -199,7 +200,7 @@ const resolveSecondaryConversation = async (contactId, config) => {
         if (mode === 'reopen' && inboxConversations.length > 0) {
             const toReopen = inboxConversations[0];
             await axios.post(
-                `${chatwoot_url}/api/v1/accounts/2/conversations/${toReopen.id}/toggle_status`,
+                `${chatwoot_url}/api/v1/accounts/${CHATWOOT_ACCOUNT_ID}/conversations/${toReopen.id}/toggle_status`,
                 { status: 'open' },
                 { headers: chatwootHeaders }
             );
@@ -216,7 +217,7 @@ const resolveSecondaryConversation = async (contactId, config) => {
     // asíncrona sobre el estado actual, así que hay que abrirla recién cuando
     // ya corrieron. Probado el 14/12/2026: abrirla al instante no alcanza.
     const createResp = await axios.post(
-        `${chatwoot_url}/api/v1/accounts/2/conversations`,
+        `${chatwoot_url}/api/v1/accounts/${CHATWOOT_ACCOUNT_ID}/conversations`,
         {
             inbox_id: config.inboxId,
             contact_id: contactId,
@@ -251,14 +252,14 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const openAfterAutomations = async (conversationId, config) => {
     await sleep(OPEN_DELAY_MS);
     await axios.post(
-        `${chatwoot_url}/api/v1/accounts/2/conversations/${conversationId}/toggle_status`,
+        `${chatwoot_url}/api/v1/accounts/${CHATWOOT_ACCOUNT_ID}/conversations/${conversationId}/toggle_status`,
         { status: 'open' },
         { headers: chatwootHeaders }
     );
 
     await sleep(VERIFY_DELAY_MS);
     const { data: conversation } = await axios.get(
-        `${chatwoot_url}/api/v1/accounts/2/conversations/${conversationId}`,
+        `${chatwoot_url}/api/v1/accounts/${CHATWOOT_ACCOUNT_ID}/conversations/${conversationId}`,
         { headers: chatwootHeaders }
     );
     if (conversation.meta?.assignee?.id !== config.assigneeId) {
@@ -277,7 +278,7 @@ const processLead = async (lead, etapa) => {
         email: lead.email || null,
         phone: lead.personal_phone || lead.mobile_phone || lead.phone || null,
         name: lead.name || '',
-        inbox_id: lead.inbox_id || "14",
+        inbox_id: lead.inbox_id || String(INBOXES.MANUAL_WPP),
         system_message: etapaConfig.message // Mensaje personalizado según la etapa
     };
     console.log(`🔍 Buscando contacto | ID: ${contactData.id} | Email: ${contactData.email} | Phone: ${contactData.phone}`);
@@ -348,15 +349,15 @@ const processLead = async (lead, etapa) => {
             source_id: target.custom_attributes?.id || null,
             contact_id: target.id,
             status: 'open',
-            assignee_id: '19',
-            team_id: 4,
+            assignee_id: AGENTS.ONBOARDING,
+            team_id: TEAMS.SATISFACCION,
             message: {
                 content: contactData.system_message,
                 private: true,
             }
         };
 
-        const createResp = await axios.post(`${chatwoot_url}/api/v1/accounts/2/conversations`, conversationData, {
+        const createResp = await axios.post(`${chatwoot_url}/api/v1/accounts/${CHATWOOT_ACCOUNT_ID}/conversations`, conversationData, {
             headers: {
                 'Content-Type': 'application/json',
                 'api_access_token': api_access_token,

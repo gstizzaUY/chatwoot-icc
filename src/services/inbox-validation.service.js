@@ -1,6 +1,7 @@
 import axios from 'axios';
 import dotenv from 'dotenv';
 import { INBOXES, INBOX_ENV_VARS } from '../config/inboxes.js';
+import { AGENTS, TEAMS, AGENT_ENV_VARS, TEAM_ENV_VARS } from '../config/chatwoot.js';
 
 dotenv.config();
 
@@ -48,6 +49,29 @@ export async function validateConfiguredInboxes() {
 
         if (missing.length === 0) {
             console.log('[inboxes] Todos los inboxes configurados existen en Chatwoot');
+        }
+
+        // Agentes y equipos de src/config/chatwoot.js (MEJ-04)
+        const headers = { api_access_token: token };
+        const [agentsResp, teamsResp] = await Promise.all([
+            axios.get(`${baseUrl}/api/v1/accounts/${accountId}/agents`, { headers, timeout: 15000 }),
+            axios.get(`${baseUrl}/api/v1/accounts/${accountId}/teams`, { headers, timeout: 15000 })
+        ]);
+        const checks = [
+            ['agente', AGENTS, AGENT_ENV_VARS, agentsResp.data || []],
+            ['equipo', TEAMS, TEAM_ENV_VARS, teamsResp.data || []]
+        ];
+        for (const [kind, config, envVars, list] of checks) {
+            const byIdItem = new Map(list.map((item) => [Number(item.id), item]));
+            for (const [key, id] of Object.entries(config)) {
+                const item = byIdItem.get(id);
+                if (item) {
+                    console.log(`[chatwoot] ✓ ${kind} ${key}=${id} → "${item.name}"`);
+                } else {
+                    missing.push({ key, id, envVar: envVars[key] });
+                    console.error(`[chatwoot] ✗ ${kind} ${key}=${id} NO existe en Chatwoot (cuenta ${accountId}). Revisar la variable ${envVars[key]}.`);
+                }
+            }
         }
         return { ok: missing.length === 0, missing };
     } catch (err) {

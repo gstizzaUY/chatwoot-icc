@@ -1,5 +1,6 @@
 import chatwootClient from '../clients/chatwoot.client.js';
 import { INBOXES } from '../config/inboxes.js';
+import { AGENTS, TEAMS } from '../config/chatwoot.js';
 import { normalizePhone } from '../utils/phone.utils.js';
 import { generateEmailFromPhone, isFakeEmail, isValidEmail } from '../utils/email.utils.js';
 import { resolveContactEmail } from './contact-identity.service.js';
@@ -23,8 +24,8 @@ import { resolveContactEmail } from './contact-identity.service.js';
 // Configuración de la conversación de demo (canal, asignación y etiqueta)
 const DEMO_CONVERSATION_CONFIG = {
     inboxId: INBOXES.CENTER_WPP, // iChef Center Wpp (76)
-    assigneeId: 14,     // Melany Fulco
-    teamId: 2,          // Team ventas
+    assigneeId: AGENTS.VENTAS, // Melany Fulco
+    teamId: TEAMS.VENTAS,
     label: 'demo'
 };
 

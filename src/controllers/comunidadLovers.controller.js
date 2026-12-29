@@ -3,12 +3,14 @@ import dotenv from 'dotenv';
 import { normalizePhone } from '../utils/phone.utils.js';
 import { resolveContactEmail } from '../services/contact-identity.service.js';
 import rdStationClient from '../clients/rdstation.client.js';
+import { INBOXES } from '../config/inboxes.js';
+import { CHATWOOT_ACCOUNT_ID, AGENTS, TEAMS } from '../config/chatwoot.js';
 
 dotenv.config();
 
 const CHATWOOT_URL = process.env.CHATWOOT_URL || 'https://contact-center.5vsa59.easypanel.host';
 const API_ACCESS_TOKEN = process.env.API_ACCESS_TOKEN;
-const ACCOUNT_ID = process.env.CHATWOOT_ACCOUNT_ID || '2';
+const ACCOUNT_ID = CHATWOOT_ACCOUNT_ID;
 
 const chatwoot = axios.create({
     baseURL: `${CHATWOOT_URL}/api/v1/accounts/${ACCOUNT_ID}`,
@@ -24,10 +26,10 @@ const rdstation = rdStationClient.marketing;
 
 // ──────────────────────────────────────────────────────────────────
 // Inbox: "Experiencias iChef Wpp" (id=38)
-const INBOX_ID = 38;
+const INBOX_ID = INBOXES.EXPERIENCIAS_WPP;
 // Agente Neiff Cardozo (id=19), Team id=4
-const ASSIGNEE_ID = 19;
-const TEAM_ID = 4;
+const ASSIGNEE_ID = AGENTS.ONBOARDING;
+const TEAM_ID = TEAMS.SATISFACCION;
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 

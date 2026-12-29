@@ -1,12 +1,13 @@
 import axios from "axios";
 import dotenv from "dotenv";
+import { CHATWOOT_ACCOUNT_ID } from "../src/config/chatwoot.js";
 
 dotenv.config();
 
 const chatwoot_url = process.env.CHATWOOT_URL;
 const api_access_token = process.env.API_ACCESS_TOKEN;
 
-const CHATWOOT_URL_PREFIX = `${chatwoot_url}/api/v1/accounts/2`;
+const CHATWOOT_URL_PREFIX = `${chatwoot_url}/api/v1/accounts/${CHATWOOT_ACCOUNT_ID}`;
 
 const chatwoot = axios.create({
 	baseURL: CHATWOOT_URL_PREFIX,

@@ -4,6 +4,7 @@ import { findChatwootContact, createChatwootContact, normalizeIdentity } from '.
 import rdStationClient from '../clients/rdstation.client.js';
 import { STAGE_LABELS } from '../utils/stage-labels.utils.js';
 import { INBOXES } from '../config/inboxes.js';
+import { CHATWOOT_ACCOUNT_ID, AGENTS, TEAMS } from '../config/chatwoot.js';
 
 dotenv.config();
 
@@ -11,7 +12,7 @@ const RDSTATION_URL = process.env.RDSTATION_URL || 'https://api.rd.services';
 
 const CHATWOOT_URL = process.env.CHATWOOT_URL || 'https://contact-center.5vsa59.easypanel.host';
 const API_ACCESS_TOKEN = process.env.API_ACCESS_TOKEN;
-const ACCOUNT_ID = process.env.CHATWOOT_ACCOUNT_ID || '2';
+const ACCOUNT_ID = CHATWOOT_ACCOUNT_ID;
 
 const chatwoot = axios.create({
     baseURL: `${CHATWOOT_URL}/api/v1/accounts/${ACCOUNT_ID}`,
@@ -27,8 +28,8 @@ const chatwoot = axios.create({
 // contact_inbox (source_id UUID) al crear la conversación con contact_id.
 const INBOX_ID    = INBOXES.CENTER_WPP;
 // Agente Melany Fulco (id=14), Team "ventas" (id=2)
-const ASSIGNEE_ID = 14;
-const TEAM_ID     = 2;
+const ASSIGNEE_ID = AGENTS.VENTAS;
+const TEAM_ID     = TEAMS.VENTAS;
 const TAG         = 'oportunidad';
 const NOTE_TEXT   = 'Oportunidad Abierta en rd-station a partir de lead scoring';
 
