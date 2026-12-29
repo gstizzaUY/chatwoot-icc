@@ -24,6 +24,7 @@ npm start     # Production start
 - **Critical for agents**: `OPENAI_API_KEY` (model: `gpt-4o-mini` via `OPENAI_MODEL`)
 - Optional: `RDSTATION_*` credentials, `EVOLUTION_API_*`
 - Rate limiting enabled by default; set `SKIP_RATE_LIMIT=true` in development
+- `/api/v2/debug/*` (simulate messages, read conversations; no auth) is mounted only with `ENABLE_DEBUG_ROUTES=true`. Local only, never in production
 
 ## Integrations
 - **Chatwoot**: Contact/conversation management + webhooks (message_created, conversation_status_changed)

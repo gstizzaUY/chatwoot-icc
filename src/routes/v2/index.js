@@ -32,8 +32,12 @@ const router = express.Router();
 // Webhooks (sin autenticación de API Key, usan tokens específicos)
 router.use('/webhooks', webhookRoutes);
 
-// Debug endpoints (solo para desarrollo/testing)
-router.use('/debug', debugRoutes);
+// Debug endpoints (solo para desarrollo/testing). Sin autenticación: simulan mensajes
+// (disparan los agentes de IA) y leen conversaciones. Apagados salvo ENABLE_DEBUG_ROUTES=true;
+// no activarlo en producción (SEG-05).
+if (process.env.ENABLE_DEBUG_ROUTES === 'true') {
+    router.use('/debug', debugRoutes);
+}
 
 // HSM - Envío genérico de campañas de WhatsApp (Sailbot o Evolution) y confirmación de pedidos web
 router.use('/hsm', hsmRoutes);
