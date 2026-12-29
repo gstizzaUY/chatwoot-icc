@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import crypto from 'crypto';
+import { safeEqual } from '../utils/secure-compare.js';
 
 dotenv.config();
 
@@ -220,7 +221,7 @@ async function runExportJob(jobId) {
 
 function requireToken(req, res) {
     const secret = process.env.EXPORT_SECRET;
-    if (secret && req.headers['x-export-token'] !== secret) {
+    if (secret && !safeEqual(req.headers['x-export-token'], secret)) {
         res.status(401).json({ error: 'Token de exportación inválido o ausente.' });
         return false;
     }

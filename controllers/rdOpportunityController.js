@@ -4,6 +4,7 @@ import chatwootClient from "../src/clients/chatwoot.client.js";
 import { applyStageLabelsToConversation, resolveStageLabels } from "../src/utils/stage-labels.utils.js";
 import { resolveContactEmail } from '../src/services/contact-identity.service.js';
 import { createCrmDealForContact } from '../src/services/rd-affiliate.service.js';
+import { safeEqual } from '../src/utils/secure-compare.js';
 
 dotenv.config();
 
@@ -265,7 +266,7 @@ async function ResolveLostReasonId(lostReasonName) {
 
 async function UpdateContactStageApi(req, res) {
 	// 1. Autenticación
-	if (req.headers["x-export-token"] !== process.env.EXPORT_SECRET) {
+	if (!safeEqual(req.headers["x-export-token"], process.env.EXPORT_SECRET)) {
 		return res.status(401).json({ success: false, error: "Token inválido" });
 	}
 

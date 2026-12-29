@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url';
 import crypto from 'crypto';
 import { generateEmailFromPhone } from '../src/utils/email.utils.js';
 import rdStationClient from '../src/clients/rdstation.client.js';
+import { safeEqual } from '../src/utils/secure-compare.js';
 
 dotenv.config();
 
@@ -409,7 +410,7 @@ export async function buildExportFile(chatwoot, inboxIds, inboxLabel, teamIds, a
 /** Middleware de autenticación compartido */
 function requireToken(req, res) {
     const secret = process.env.EXPORT_SECRET;
-    if (secret && req.headers['x-export-token'] !== secret) {
+    if (secret && !safeEqual(req.headers['x-export-token'], secret)) {
         res.status(401).json({ error: 'Token de exportación inválido o ausente.' });
         return false;
     }

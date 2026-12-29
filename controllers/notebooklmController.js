@@ -6,6 +6,7 @@ import OpenAI from 'openai';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { makeChatwoot, buildExportFile } from './exportConversationsController.js';
+import { safeEqual } from '../src/utils/secure-compare.js';
 
 dotenv.config();
 
@@ -1208,7 +1209,7 @@ function requireToken(req, res) {
     const secret = process.env.EXPORT_SECRET;
     if (!secret) return true;
     const token = req.headers['x-export-token'] || req.query.token;
-    if (token !== secret) {
+    if (!safeEqual(token, secret)) {
         res.status(401).json({ error: 'Token invalido' });
         return false;
     }

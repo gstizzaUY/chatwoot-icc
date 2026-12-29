@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import { safeEqual } from '../utils/secure-compare.js';
 
 dotenv.config();
 
@@ -37,7 +38,7 @@ export function authenticateWebhook(tokenEnvVar) {
             : authHeader;
 
         // Comparar tokens
-        if (token !== expectedToken) {
+        if (!safeEqual(token, expectedToken)) {
             console.warn('⚠️ Intento de acceso con token inválido');
             return res.status(403).json({
                 success: false,
@@ -58,7 +59,8 @@ export function authenticateWebhook(tokenEnvVar) {
  */
 export function authenticateApiKey() {
     return (req, res, next) => {
-        const apiKey = req.headers['x-api-key'] || req.query.api_key;
+        // Solo en la cabecera: en la URL la clave queda en logs y proxies (SEG-09).
+        const apiKey = req.headers['x-api-key'];
         const expectedApiKey = process.env.API_KEY;
 
         if (!expectedApiKey) {
@@ -76,7 +78,7 @@ export function authenticateApiKey() {
             });
         }
 
-        if (apiKey !== expectedApiKey) {
+        if (!safeEqual(apiKey, expectedApiKey)) {
             console.warn('⚠️ Intento de acceso con API key inválida');
             return res.status(403).json({
                 success: false,
@@ -119,7 +121,7 @@ export function authenticateSharedSecret(headerName = 'x-webhook-secret', tokenE
         }
 
         // Comparar tokens
-        if (req.headers[header] !== expectedToken) {
+        if (!safeEqual(req.headers[header], expectedToken)) {
             console.warn('⚠️ Intento de acceso con secreto inválido');
             return res.status(401).json({
                 success: false,
@@ -145,7 +147,7 @@ export function optionalAuth(tokenEnvVar) {
                 ? authHeader.substring(7)
                 : authHeader;
 
-            req.authenticated = token === expectedToken;
+            req.authenticated = safeEqual(token, expectedToken);
         }
 
         next();
